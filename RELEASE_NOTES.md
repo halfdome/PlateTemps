@@ -1,3 +1,7 @@
+# PlateTemps 0.8.2 · macOS preview
+
+The 3D Effect Plate notice now explicitly confirms that the slicer applies both layer temperatures even though Filament settings hides them.
+
 # PlateTemps 0.8.1 · macOS preview
 
 Turning on **3D Effect Plate** explains why its temperatures are missing in Bambu Studio’s Filament settings. Choose **Set temps** to edit the plate directly or **Stay here** to continue without saving.

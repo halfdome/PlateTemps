@@ -425,7 +425,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(actionColor, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.8.1 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.8.2 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -1472,7 +1472,7 @@ private struct VirtualPlates: View {
       Button("Set temps") { next(surface) }
       Button("Stay here", role: .cancel) {}
     } message: { _ in
-      Text("Bambu Studio hides this plate in Filament settings. Edit its temperatures in PlateTemps. Studio uses them when slicing.\n\nWhen you’re ready, review and apply your changes. In Studio’s Prepare tab, select 3D Effect Plate.")
+      Text("Bambu Studio doesn’t show 3D Effect Plate temperatures in Filament settings. Its slicer still correctly applies the bed temperatures you set in PlateTemps for the first layer and all remaining layers.\n\nApply your changes in PlateTemps, then select 3D Effect Plate in Bambu Studio’s Prepare tab before slicing.")
     }
   }
 }
