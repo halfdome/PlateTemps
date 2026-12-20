@@ -284,3 +284,20 @@ if CommandLine.arguments.contains("--installed") {
   }
   print("PASS • installed model copies, alias persistence, temperature plans and exact restore")
 }
+
+do {
+  var usage = FilamentOrder()
+  let types = ["ASA", "TPU-AMS", "PETG", "PC", "ABS", "TPU", "PLA"]
+  precondition(types.sorted(by:usage.precedes) == ["PLA","PETG","TPU","ABS","ASA","PC","TPU-AMS"])
+  usage.record(["PC","PC","PC","ABS"])
+  usage.record(["PC","ASA"])
+  precondition(usage.counts["PC"] == 2)
+  let suite = "PlateTempsTests-" + UUID().uuidString
+  let settings = UserDefaults(suiteName:suite)!
+  defer { settings.removePersistentDomain(forName:suite) }
+  settings.set(usage.counts,forKey:"usage")
+  let restored = FilamentOrder(counts: settings.dictionary(forKey:"usage") as! [String:Int])
+  precondition(types.sorted(by:restored.precedes) == ["PLA","PETG","TPU","PC","ABS","ASA","TPU-AMS"])
+  precondition(["PC","PETG","ABS"].sorted(by:restored.precedes) == ["PETG","PC","ABS"])
+  print("PASS • priority types, frequency, batch deduplication, persistence, ties and filtered lists")
+}

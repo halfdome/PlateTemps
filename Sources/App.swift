@@ -90,6 +90,7 @@ struct Editor: View {
   @State private var studioVersion=""
   @State private var factory:Factory?
   @State private var rows=[Line]()
+  @State private var filamentOrder = FilamentOrder()
   @State private var drafts=[Cell:Input]()
   @State private var root = Catalog.standard
   @State private var catalog: Catalog?
@@ -251,7 +252,7 @@ struct Editor: View {
       reload()
     }
   }
-  func reload(_ note: String = "", verifying plan:Plan? = nil) {
+  func reload(_ note: String = "", verifying plan:Plan? = nil, countUsage: Bool = false) {
     excluded=[]
     busy = true
     reset(); drafts=[:]
@@ -274,16 +275,22 @@ struct Editor: View {
         case .success(let c):
           factory=defaults;catalog = c
           selected = selected.intersection(c.models)
-          rebuild();message = note
+          let key = "filamentOrder.v1." + c.root.path
+          var order = FilamentOrder(counts: UserDefaults.standard.dictionary(forKey:key) as? [String:Int] ?? [:])
           if let plan {
             do {
               try plan.verifySaved(in:c)
+              if countUsage {
+                order.record(plan.effects.filter { $0.direct }.map { $0.profile.material })
+                UserDefaults.standard.set(order.counts,forKey:key)
+              }
               receipt="Read back \(plan.effects.count) temperature changes from \(plan.edits.count) files.\n\n\(c.root.path)\n\nA recovery backup is available in Backups. You can reopen Bambu Studio."
             } catch {
-              message="Could not confirm saved temperatures."
-              failure=error.localizedDescription
+              failure="Could not confirm saved temperatures. " + error.localizedDescription
             }
           }
+          filamentOrder = order
+          rebuild();message = failure.isEmpty ? note : ""
         case .failure(let e):
           catalog = nil
           failure = e.localizedDescription
@@ -312,7 +319,7 @@ struct Editor: View {
           reload(
             plan != nil
               ? "Verified \(plan!.edits.count) files. Reopen Bambu Studio."
-              : "Restore verified. Reopen Bambu Studio.",verifying:plan)
+              : "Restore verified. Reopen Bambu Studio.",verifying:plan,countUsage:defaults == nil && restore == nil)
         }
       } catch {
         DispatchQueue.main.async {
@@ -378,7 +385,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.6.3 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.4 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -485,7 +492,10 @@ struct Editor: View {
     rows=c.eligible(selected,plate).compactMap { profile in
       guard let current=profile.temperatures(plate) else {return nil}
       return Line(profile:profile,plate:plate,current:current,stock:factory?.value(profile,plate))
-    }.sorted { ($0.profile.material,$0.id) < ($1.profile.material,$1.id) }
+    }.sorted { lhs, rhs in
+      if lhs.profile.material == rhs.profile.material { return lhs.id < rhs.id }
+      return filamentOrder.precedes(lhs.profile.material,rhs.profile.material)
+    }
   }
 
   func editRows(_ targets:[Line], value:(Line)->Input?) {
@@ -930,6 +940,7 @@ struct Editor: View {
       HStack(spacing:8) {
         selectAllHeader
         Text(grouped ? "Filament type" : "Filament preset").frame(maxWidth:.infinity,alignment:.leading)
+          .help("PLA, PETG and TPU first, then most frequently saved types. Ties are alphabetical.")
         if !grouped {Text("Type").frame(width:65)}
         Text("Bambu default").frame(width:102)
         Text("Current").frame(width:98)
@@ -947,7 +958,7 @@ struct Editor: View {
           if grouped {
             let groups=Dictionary(grouping:shown,by:{$0.profile.material})
             LazyVStack(spacing:0) {
-              ForEach(groups.keys.sorted(),id:\.self) { type in
+              ForEach(groups.keys.sorted(by:filamentOrder.precedes),id:\.self) { type in
                 if let group=groups[type] {typeBranch(type,group)}
               }
             }
@@ -960,7 +971,7 @@ struct Editor: View {
       .clipShape(RoundedRectangle(cornerRadius:9)).overlay(RoundedRectangle(cornerRadius:9).stroke(Color.secondary.opacity(0.2)))
   }
   func panel(_ c:Catalog) -> some View {
-    let types=Set(rows.map{$0.profile.material}).sorted()
+    let types=Set(rows.map{$0.profile.material}).sorted(by:filamentOrder.precedes)
     let shown=rows.filter{search.isEmpty || (byType ? $0.profile.material : $0.keywords).localizedCaseInsensitiveContains(search)}
     let invalid=drafts.values.filter{$0.value==nil}.count
     let elsewhere=drafts.keys.filter{$0.plate != plate}.count

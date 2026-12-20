@@ -33,6 +33,10 @@ The left sidebar shows the Bambu Studio app version, the app path used for defau
 
 Switching tabs preserves drafts. Use **Guide** to reopen the instructions.
 
+## Filament order
+
+Temperature settings puts PLA, PETG and TPU first whenever available. The remaining types are ordered by how often you save temperature edits in PlateTemps, with alphabetical ties. Each verified save counts once per directly edited type, even across multiple plates and nozzles. Counts start in 0.6.4 and stay local to each profile folder. Restores, automatic inherited changes and canceled drafts do not count.
+
 ## Edit several temperatures at once
 
 1. Select printers in the sidebar and choose a plate. **Filament types** lists one row per eligible material. Edit Initial and Other directly for several types. Each cell changes only its layer across included presets of that type. Editing either layer automatically checks the changed presets. Returning both layers to the installed values clears their checkmarks. Automatic deselection keeps the preset editable. Other manual selections stay unchanged.

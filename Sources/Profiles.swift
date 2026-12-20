@@ -402,3 +402,23 @@ extension Catalog {
     }
   }
 }
+
+struct FilamentOrder {
+  private static let priority = ["PLA", "PETG", "TPU"]
+  private(set) var counts: [String:Int]
+
+  init(counts: [String:Int] = [:]) { self.counts = counts }
+
+  mutating func record(_ materials: [String]) {
+    // A batch counts once per type, regardless of nozzle count or plate count.
+    for type in Set(materials) where !type.isEmpty { counts[type, default:0] += 1 }
+  }
+
+  func precedes(_ a: String, _ b: String) -> Bool {
+    let left = Self.priority.firstIndex(of:a) ?? Self.priority.count
+    let right = Self.priority.firstIndex(of:b) ?? Self.priority.count
+    if left != right { return left < right }
+    let x = counts[a, default:0], y = counts[b, default:0]
+    return x == y ? a < b : x > y
+  }
+}
