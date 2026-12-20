@@ -9,7 +9,7 @@ A native macOS utility for changing build plate temperatures across Bambu Studio
 
 ## Install
 
-Download the ZIP ending in `-macOS.zip` from GitHub Releases. Extract it and open PlateTemps. The prebuilt preview is ad-hoc signed and has no Apple notarization. macOS may block downloaded builds. If you prefer, build from reviewed source using the instructions below.
+Download the ZIP ending in `-macOS.zip` from [GitHub Releases](https://github.com/halfdome/PlateTemps/releases). Extract it and open PlateTemps. The prebuilt preview is ad-hoc signed and has no Apple notarization. macOS may block downloaded builds. If you prefer, build from reviewed source using the instructions below.
 
 The left sidebar shows the Bambu Studio app version, the app path used for defaults and the active system profile directory. Click the app path to reveal Bambu Studio in Finder or the system path to open the profiles folder. Right-click either path to copy it. Catalog versions are separate. Launch Bambu Studio at least once and complete printer setup. PlateTemps reads the local BBL system catalog. The catalog includes printers you may not own.
 
@@ -76,3 +76,7 @@ This copies catalog data to a temporary folder and exercises apply and restore t
 The macOS workflow tests pull requests and builds the universal ZIP. Pushing a v-prefixed tag creates a **draft** prerelease with the macOS and source ZIPs, release notes and SHA-256 checksums. Check the build and test on a separate Mac before publishing. The default workflow uses ad-hoc signing. For a public Developer ID build, set SIGN_IDENTITY locally, build using your own certificate, then notarize and staple the app and repackage it before distribution. Replace the draft archive, checksum and signing notes together.
 
 No installed profiles or personal backups belong in this repository. PlateTemps is an independent utility and is not affiliated with Bambu Lab.
+
+## License
+
+[MIT](LICENSE) © 2026 halfdome and PlateTemps contributors.
