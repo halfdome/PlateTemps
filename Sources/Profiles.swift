@@ -416,6 +416,20 @@ extension Catalog {
 }
 
 extension Catalog {
+  // Draft visibility differs from temperature eligibility until Apply.
+  func pickerLabel(_ plate:Plate, for models:Set<String>, draft:[VirtualSlot]?) -> String {
+    let name = previewing(draft,for:models).plateLabel(plate,for:models)
+    guard !models.isEmpty else { return name }
+    let enabled = models.filter { supports($0,plate) }.count
+    if models.count == 1, let slot = draft?.first(where: { $0.plate == plate }),
+       slot.enabled != (enabled == 1) {
+      return name + " (Pending)"
+    }
+    if enabled == 0 { return name + " (Disabled)" }
+    if enabled < models.count { return name + " (Enabled on \(enabled)/\(models.count))" }
+    return name + " (Enabled)"
+  }
+
   func plateLabel(_ p: Plate, for models: Set<String>) -> String {
     guard models.count == 1, let m = models.first, let name = plateAliases[m]?[p.name] else { return p.name }
     return name + " (" + p.name + ")"

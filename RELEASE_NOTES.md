@@ -1,3 +1,7 @@
+# PlateTemps 0.7.2 · macOS preview
+
+The temperature menu now shows **(Pending)**, **(Enabled)** or **(Disabled)** after each plate name. A message under the picker explains when visibility changes take effect. For mixed selections, the menu shows how many selected printers have the plate enabled.
+
 # PlateTemps 0.7.1 · macOS preview
 
 ## A guide that follows your draft

@@ -399,7 +399,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.7.1 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.7.2 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -596,9 +596,9 @@ struct Editor: View {
         Picker("Plate",selection:$plate) {
           ForEach(Plate.choices) { p in
             let n=drafts.keys.filter{$0.plate==p}.count
-            Text(c.plateLabel(p, for:selected) + (n>0 ? "  (\(n))":"")).tag(p)
+            Text((catalog ?? c).pickerLabel(p,for:selected,draft:stagedSlots) + (n>0 ? "  (\(n))":"")).tag(p)
           }
-        }.frame(maxWidth:355)
+        }.frame(maxWidth:455)
         Picker("Group by",selection:$byType) {
           Text("Filament types").tag(true)
           Text("Presets").tag(false)
@@ -610,9 +610,17 @@ struct Editor: View {
         Text(byType ? "Edit a row to change all included presets. Click a filament type to choose exceptions." : "Edit individual presets here. Search by material, preset name or nozzle size.")
           .font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
       }
+      if let model = selected.first, let installed = catalog,
+         let slot = stagedSlots?.first(where:{ $0.plate == plate }),
+         slot.enabled != installed.supports(model,plate) {
+        Label(slot.enabled ? "Pending enable. You can edit temperatures now. Apply to show this plate in Studio." :
+              "Pending disable. You can still edit temperatures. Apply to hide this plate in Studio.",
+              systemImage:slot.enabled ? "eye" : "eye.slash")
+          .font(.body.weight(.medium)).foregroundStyle(slot.enabled ? mint : warning)
+      }
       let skipped=selected.filter{!c.supports($0,plate)}
       if !skipped.isEmpty {
-        Text("Plate unavailable on "+skipped.sorted().map(short).joined(separator:", ")+". Those models are skipped.").foregroundStyle(warning)
+        Label("Disabled on "+skipped.sorted().map(short).joined(separator:", ")+". "+(selected.count == 1 ? "Open Virtual plates to enable it." : "These printers are skipped."),systemImage:"eye.slash").foregroundStyle(warning)
       }
       if let f=factory {
         Text("°C   ·   Initial = first layer   /   Other = remaining layers       •       Bambu defaults "+f.catalog.version+"    /    Installed "+c.version+"").font(.callout).foregroundStyle(.secondary)
@@ -673,7 +681,7 @@ struct Editor: View {
         TextField("Name or nozzle",text:$search).frame(width:205).textFieldStyle(.roundedBorder)
         Button("Keep edits"){finishDetail(true)}.buttonStyle(.borderedProminent).tint(actionColor).disabled(invalid)
       }
-      Text((catalog?.previewing(stagedSlots,for:selected).plateLabel(plate, for:selected) ?? plate.name)+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
+      Text((catalog?.pickerLabel(plate,for:selected,draft:stagedSlots) ?? plate.name)+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
       if !message.isEmpty {Text(message).font(.caption)}
       selectionBar(shown)
       bulkBar()
