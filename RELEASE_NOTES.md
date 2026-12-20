@@ -1,6 +1,12 @@
-# PlateTemps 0.5.5 · macOS preview
+# PlateTemps 0.6.0 · macOS preview
 
 Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
+
+## Virtual plates
+
+The sidebar shows enabled and total slots for each printer. Open **Virtual plates…** to see the remaining count, enable a hidden plate, or assign a local name. The original name remains visible in Studio. Virtual plate edits are backed up automatically and can be restored from **Backups**. Manual backups now include printer model profiles. The editor also recognizes 3D Effect Plate temperatures.
+
+This feature is experimental. Check plate detection, start G-code and temperature compatibility before use. Visibility alone does not establish printer support.
 
 ## Getting started
 
@@ -11,7 +17,7 @@ Edit build plate temperatures across Bambu Studio filament presets on macOS 13 o
 
 ## Limits and recovery
 
-The app edits existing system filament temperatures. It cannot add new plate types. It skips unsupported combinations, support materials and common CF/GF names. System presets can be shared across printers. Studio updates can overwrite edits. Check the sliced values before printing.
+The app edits system filament temperatures and printer model visibility and aliases. It cannot add new plate types. It skips unsupported combinations, support materials and common CF/GF names. System presets can be shared across printers. Studio updates can overwrite edits. Check the sliced values before printing.
 
 Use **Backups** to undo a batch. **Restore All Bambu Defaults** uses the defaults bundled with the installed Studio app. These can differ from a newer downloaded profile catalog.
 

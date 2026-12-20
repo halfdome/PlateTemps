@@ -16,6 +16,7 @@ struct Plate: Hashable, Identifiable {
     Plate(id: "hot", name: "Smooth PEI Plate / High Temp Plate"),
     Plate(id: "eng", name: "Engineering Plate"),
     Plate(id: "cool", name: "Cool Plate"),
+    Plate(id: "effect", name: "3D Effect Plate"),
   ]
 }
 
@@ -83,6 +84,8 @@ struct Catalog {
   let root: URL
   let version: String
   let models: [String]
+  let machinePaths: [String: String]
+  let plateAliases: [String: [String: String]]
   let blocked: [String: Set<String>]
   let profiles: [String: Profile]
   let files: [String: Data]
@@ -114,6 +117,8 @@ struct Catalog {
       let entries = index["filament_list"] as? [JSON],
       !printers.isEmpty, !entries.isEmpty
     else { throw Problem("Unrecognized BBL.json catalog.") }
+    var paths = [String: String]()
+    var aliases = [String: [String: String]]()
     var exclusions = [String: Set<String>]()
     for item in printers {
       guard let path = item["sub_path"] as? String, path.hasPrefix("machine/") else {
@@ -121,6 +126,11 @@ struct Catalog {
       }
       let obj = try read("BBL/" + path)
       guard let name = obj["name"] as? String else { throw Problem("Missing model name.") }
+      paths[name] = "BBL/" + path
+      if let value = obj["platetemps_aliases"] {
+        guard let names = value as? [String: String] else { throw Problem("Invalid aliases in " + path) }
+        aliases[name] = names
+      }
       exclusions[name] = Set(
         (obj["not_support_bed_type"] as? String ?? "").components(separatedBy: ";"))
     }
@@ -172,6 +182,8 @@ struct Catalog {
     self.profiles = result
     self.version = index["version"] as? String ?? "Unknown"
     self.models = modelNames.sorted()
+    self.machinePaths = paths
+    self.plateAliases = aliases
     self.blocked = exclusions
     self.visible = result.values.filter(\.selectable).sorted { $0.id < $1.id }
   }
@@ -195,7 +207,7 @@ struct Factory {
   func value(_ p:Profile, _ plate:Plate) -> Pair? {
     guard let match = catalog.profiles[p.id], match.selectable,
           match.material == p.material, !Set(match.machines).isDisjoint(with:p.machines),
-          match.models.intersection(p.models).contains(where:{catalog.supports($0,plate)}) else {return nil}
+          !match.models.isDisjoint(with:p.models) else {return nil}
     return match.temperatures(plate)
   }
 }
@@ -353,5 +365,31 @@ extension Catalog {
     Set((blocked[model] ?? []).filter { !$0.isEmpty }.map {
       $0 == "Supertack Plate" ? Plate.choices[0].name : $0
     })
+  }
+}
+
+extension Catalog {
+  func plateLabel(_ p: Plate, for models: Set<String>) -> String {
+    guard models.count == 1, let m = models.first, let name = plateAliases[m]?[p.name] else { return p.name }
+    return name + " (" + p.name + ")"
+  }
+}
+
+struct VirtualSlot: Equatable, Identifiable {
+  let plate: Plate
+  var enabled: Bool
+  var alias: String
+  var id: String { plate.id }
+}
+
+extension Catalog {
+  // Installed exclusions shrink as slots are enabled. The bundle retains the original capacity.
+  func slots(_ model: String, factory: Factory) -> [VirtualSlot] {
+    guard machinePaths[model] != nil, factory.catalog.machinePaths[model] != nil else { return [] }
+    let hidden = factory.catalog.hiddenNames(model)
+    return Plate.choices.filter { hidden.contains($0.name) }.map { plate in
+      VirtualSlot(plate: plate, enabled: supports(model, plate),
+                  alias: plateAliases[model]?[plate.name] ?? "")
+    }
   }
 }

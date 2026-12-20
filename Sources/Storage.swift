@@ -48,9 +48,9 @@ struct Vault {
     guard flock(fd,LOCK_EX | LOCK_NB)==0 else {throw Problem("An update is running.")}
     let fresh=try Catalog(catalog.root)
     guard fresh.files==catalog.files else {throw Problem("Profiles changed on disk. Reload before taking a backup.")}
-    let files=fresh.files.filter{$0.key.hasPrefix("BBL/filament/")}
+    let files=fresh.files.filter{$0.key.hasPrefix("BBL/filament/") || fresh.machinePaths.values.contains($0.key)}
     guard !files.isEmpty else {throw Problem("No system filaments were found.")}
-    _ = try persist(Snapshot(folder:catalog.root.path,date:Date(),purpose:"Manual • All system filaments", originals:files,replacements:[:],version:catalog.version))
+    _ = try persist(Snapshot(folder:catalog.root.path,date:Date(),purpose:"Manual • Temperatures and virtual plates", originals:files,replacements:[:],version:catalog.version))
     return files.count
   }
 
@@ -66,7 +66,8 @@ struct Vault {
     }
     if snap.manual {
       let paths = Set(catalog.files.keys.filter{$0.hasPrefix("BBL/filament/")})
-      guard paths == Set(snap.originals.keys) else {throw Problem("The system filament list has changed. Restore stopped.")}
+      let saved = Set(snap.originals.keys)
+      guard saved == paths || saved == paths.union(catalog.machinePaths.values) else {throw Problem("The system filament list has changed. Restore stopped.")}
     }
     for (path, value) in snap.replacements {
       guard catalog.files[path] == value || catalog.files[path] == snap.originals[path] else {
@@ -100,6 +101,20 @@ struct Vault {
     let allowed = Set(Plate.choices.flatMap(\.keys))
     var originals = [String: Data]()
     for (path, bytes) in edits {
+      if current.machinePaths.values.contains(path) {
+        let keys: Set<String> = ["platetemps_aliases", "not_support_bed_type"]
+        guard let raw = current.files[path],
+          let old = try JSONSerialization.jsonObject(with: raw) as? JSON,
+          let new = try JSONSerialization.jsonObject(with: bytes) as? JSON,
+          NSDictionary(dictionary:old.filter{!keys.contains($0.key)}).isEqual(to:new.filter{!keys.contains($0.key)}),
+          let before = old["not_support_bed_type"] as? String,
+          let after = new["not_support_bed_type"] as? String,
+          unknownExclusions(before) == unknownExclusions(after),
+          new["platetemps_aliases"] == nil || new["platetemps_aliases"] is [String:String]
+        else { throw Problem("Unexpected printer profile change in " + path + ".") }
+        originals[path] = raw
+        continue
+      }
       guard paths.contains(path), let raw = current.files[path],
         let old = try JSONSerialization.jsonObject(with: raw) as? JSON,
         let new = try JSONSerialization.jsonObject(with: bytes) as? JSON,
@@ -158,35 +173,45 @@ struct Vault {
   }
 }
 
-struct PlateNames: Codable, Equatable {
-  var plateAliases: [String: [String: String]] = [:]
-  static let file = Vault.standard.directory.deletingLastPathComponent()
-    .appendingPathComponent("PlateNames.json")
 
-  static func read(_ url: URL = file) throws -> PlateNames {
-    do { return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url)) }
-    catch CocoaError.fileReadNoSuchFile { return Self() }
-  }
+private func unknownExclusions(_ value: String) -> [String] {
+  let known = Set(Plate.choices.map(\.name)).union(["Supertack Plate"])
+  return value.components(separatedBy: ";").filter { !$0.isEmpty && !known.contains($0) }
+}
 
-  func saving(_ names: [String: String], for model: String, to url: URL = file) throws -> Self {
-    guard try Self.read(url) == self else {
-      throw Problem("Plate names changed on disk. Reopen Plate names to reload them.")
+extension Vault {
+  func saveSlots(_ slots: [VirtualSlot], model: String, in catalog: Catalog,
+                 factory: Factory, idle: () -> Bool) throws {
+    let original = catalog.slots(model, factory: factory)
+    guard !catalog.readOnly, !original.isEmpty, slots.map(\.plate) == original.map(\.plate),
+          let path = catalog.machinePaths[model], let raw = catalog.files[path],
+          var obj = try JSONSerialization.jsonObject(with: raw) as? JSON,
+          let excluded = obj["not_support_bed_type"] as? String,
+          let source = factory.catalog.machinePaths[model],
+          try Data(contentsOf: checkedPath(factory.catalog.root,source)) == factory.catalog.files[source]
+    else { throw Problem("Printer defaults missing or changed. Reload before editing virtual plates.") }
+    var names = catalog.plateAliases[model] ?? [:]
+    var hidden = excluded.components(separatedBy: ";").filter { !$0.isEmpty }
+    var labels = Set<String>()
+    for slot in slots {
+      let key = slot.plate.name
+      let alias = slot.alias.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard alias.count <= 60, !alias.contains(where: { $0.isNewline }),
+            alias.isEmpty || labels.insert(alias.lowercased()).inserted else {
+        throw Problem("Choose distinct names of up to 60 characters each.")
+      }
+      names[key] = alias.isEmpty || alias == key ? nil : alias
+      if slot.enabled {
+        hidden.removeAll { $0 == key || (slot.id == "supertack" && $0 == "Supertack Plate") }
+      } else if catalog.supports(model,slot.plate) {
+        hidden.append(key)
+      }
     }
-    var updated = self
-    let clean = names.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-      .filter { !$0.value.isEmpty && $0.value != $0.key }
-    updated.plateAliases[model] = clean.isEmpty ? nil : clean
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                             withIntermediateDirectories: true)
-    try encoder.encode(updated).write(to: url, options: .atomic)
-    return updated
-  }
-
-  func label(_ plate: Plate, _ models: Set<String>) -> String {
-    guard models.count == 1, let model = models.first,
-          let alias = plateAliases[model]?[plate.name] else { return plate.name }
-    return alias + " (" + plate.name + ")"
+    if names.isEmpty { obj.removeValue(forKey: "platetemps_aliases") }
+    else { obj["platetemps_aliases"] = names }
+    obj["not_support_bed_type"] = hidden.joined(separator: ";")
+    let bytes = try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
+    guard bytes != raw else { return }
+    try commit(catalog, edits: [path: bytes], purpose: "Virtual plates • " + model, idle: idle)
   }
 }

@@ -94,7 +94,7 @@ struct Editor: View {
   @State private var root = Catalog.standard
   @State private var catalog: Catalog?
   @State private var selected = Set<String>()
-  @State private var plateNames = PlateNames()
+
   @State private var naming = false
   @State private var plate = Plate.choices[0]
   @State private var detail=[Line]()
@@ -132,6 +132,12 @@ struct Editor: View {
       VStack(spacing: 0) {
         HStack {
           Text("Plate temperatures").font(.title2.bold())
+          if let c = catalog, let f = factory, selected.count == 1, let model = selected.first {
+            let slots = c.slots(model,factory:f)
+            let available = slots.filter { !$0.enabled }.count
+            Button("Virtual plates · \(available) of \(slots.count) available") { naming = true }
+              .disabled(!drafts.isEmpty || !detail.isEmpty)
+          }
           Spacer()
           Button {
             choose()
@@ -144,7 +150,7 @@ struct Editor: View {
             Image(systemName: "arrow.clockwise")
           }.help("Reload installed presets").disabled(!drafts.isEmpty || !detail.isEmpty)
           Button { backUpNow() } label: { Label("Back up now",systemImage:"externaldrive.badge.plus") }
-            .help("Save all installed BBL system filament files. Pending changes are excluded.").disabled(catalog == nil)
+            .help("Save system filament and printer model files. Pending changes are excluded.").disabled(catalog == nil)
           Button {
             showHistory()
           } label: {
@@ -182,12 +188,17 @@ struct Editor: View {
     }
     .onAppear {
       if catalog == nil { reload() }
-      do { plateNames = try PlateNames.read() } catch { failure = error.localizedDescription }
+
     }
     .sheet(isPresented: $naming) {
-      if let model = selected.first, let c = catalog {
-        PlateNameEditor(model: model, hidden: c.hiddenNames(model), stored: $plateNames,
-                        names: plateNames.plateAliases[model] ?? [:])
+      if let c = catalog, let f = factory {
+        VirtualPlates(catalog:c, factory:f, initial:selected.sorted().first) { model, slots in
+          try vault.saveSlots(slots, model:model, in:c, factory:f, idle:studioClosed)
+          selected = [model]
+          if let first = slots.first(where: { $0.enabled }) { plate = first.plate }
+          else if slots.contains(where: { $0.plate == plate }) { plate = Plate.choices[0] }
+          reload("Virtual plates saved for " + short(model) + ". Backup verified.")
+        }
       }
     }
     .onChange(of: selected) { _ in excluded=[]; rebuild() }
@@ -360,7 +371,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("Bambu Studio").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.0 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -368,6 +379,8 @@ struct Editor: View {
         Spacer()
         if !selected.isEmpty { Button("Clear") { selected = [] }.disabled(!drafts.isEmpty || !detail.isEmpty).buttonStyle(.link).font(.caption) }
       }.padding(.horizontal, 10)
+      Text(factory == nil ? "Slot counts unavailable" : "Virtual plates · enabled / total")
+        .font(.caption).foregroundStyle(.secondary).padding(.horizontal,10)
       ScrollView {
         VStack(spacing: 2) {
           ForEach(catalog?.models ?? [], id: \.self) { m in
@@ -380,6 +393,9 @@ struct Editor: View {
                   .foregroundStyle(picked ? mint : Color.secondary)
                 Text(short(m)).fontWeight(picked ? .semibold : .regular)
                 Spacer()
+                if let c = catalog, let f = factory {
+                  SlotBadge(slots:c.slots(m,factory:f))
+                }
               }.padding(.horizontal, 10).frame(height: 30)
                 .background(
                   picked ? mint.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
@@ -389,11 +405,12 @@ struct Editor: View {
           }
         }
       }.disabled(!drafts.isEmpty || !detail.isEmpty)
-      Button("Plate names…") {
-        do { plateNames = try PlateNames.read(); naming = true }
-        catch { failure = error.localizedDescription }
-      }.disabled(selected.count != 1 || catalog == nil || !detail.isEmpty)
-        .help("Select one printer to assign custom plate names.")
+      Button { naming = true } label: {
+        Label("Virtual plates…", systemImage:"square.3.layers.3d")
+          .frame(maxWidth:.infinity)
+      }.controlSize(.large)
+        .disabled(catalog == nil || factory == nil || !drafts.isEmpty || !detail.isEmpty)
+        .help("Manage hidden plates for one printer at a time. Finish pending temperature edits first.")
       Divider()
       VStack(alignment:.leading,spacing:5) {
         Text("Bambu Studio").font(.headline)
@@ -511,7 +528,7 @@ struct Editor: View {
         Picker("Plate",selection:$plate) {
           ForEach(Plate.choices) { p in
             let n=drafts.keys.filter{$0.plate==p}.count
-            Text(plateNames.label(p, selected) + (n>0 ? "  (\(n))":"")).tag(p)
+            Text(c.plateLabel(p, for:selected) + (n>0 ? "  (\(n))":"")).tag(p)
           }
         }.frame(maxWidth:355)
         Picker("Group by",selection:$byType) {
@@ -592,7 +609,7 @@ struct Editor: View {
         TextField("Name or nozzle",text:$search).frame(width:205).textFieldStyle(.roundedBorder)
         Button("Keep edits"){finishDetail(true)}.buttonStyle(.borderedProminent).tint(mint).disabled(invalid)
       }
-      Text(plate.name+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
+      Text((catalog?.plateLabel(plate, for:selected) ?? plate.name)+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
       if !message.isEmpty {Text(message).font(.caption)}
       selectionBar(shown)
       bulkBar()
@@ -929,7 +946,7 @@ struct Editor: View {
     return VStack(alignment: .leading, spacing: 14) {
       Text("Backup history").font(.title2.bold())
       Text(
-        "Manual restores replace later temperature edits across printers. Current files are backed up first. Quit Bambu Studio before restoring."
+        "Manual restores replace temperature edits and any virtual plate settings included in the backup. Current files are backed up first. Quit Bambu Studio before restoring."
       ).foregroundStyle(.secondary)
       if locked {
         Label(detail.isEmpty ? "Apply or discard pending edits to enable Restore." : "Close preset details and resolve any pending edits to enable Restore.",systemImage:"info.circle")
@@ -959,16 +976,16 @@ struct Editor: View {
             Spacer()
             Button("Restore…") {
               let alert = NSAlert()
-              alert.messageText = snap.manual ? "Restore all system temperatures?" : "Restore \(snap.originals.count) files?"
+              alert.messageText = snap.manual ? "Restore the manual backup?" : "Restore \(snap.originals.count) files?"
               alert.informativeText =
-                snap.manual ? "Replace later plate temperature changes across all printers with the values from \(snap.date.formatted()). A recovery backup will be made." : "Return the affected profiles to their state before \(snap.date.formatted())."
+                snap.manual ? "Replace temperatures and any included virtual plate settings across printers with the values from \(snap.date.formatted()). A recovery backup will be made." : "Return the affected profiles to their state before \(snap.date.formatted())."
               alert.addButton(withTitle: "Restore")
               alert.addButton(withTitle: "Cancel")
               if alert.runModal() == .alertFirstButtonReturn {
                 history = nil
                 save(restore: snap)
               }
-            }.disabled(locked)
+            }.disabled(locked || studioRunning)
           }.padding(.vertical, 4)
         }
       }
@@ -1084,44 +1101,110 @@ struct Review: View {
   }
 }
 
-private struct PlateNameEditor: View {
-  let model: String
-  let hidden: Set<String>
-  @Binding var stored: PlateNames
-  @State var names: [String: String]
+private struct SlotBadge: View {
+  let slots: [VirtualSlot]
+  var body: some View {
+    let count = slots.filter(\.enabled).count
+    Text("\(count)/\(slots.count)").font(.caption.monospacedDigit().bold())
+      .foregroundStyle(count > 0 ? mint : Color.secondary)
+      .padding(.horizontal,7).padding(.vertical,2)
+      .background((count > 0 ? mint : Color.secondary).opacity(0.12),in:Capsule())
+      .help("\(count) enabled · \(slots.count - count) available to enable")
+  }
+}
+
+private struct VirtualPlates: View {
+  let catalog: Catalog
+  let factory: Factory
+  let save: (String,[VirtualSlot]) throws -> Void
+  @State private var model: String
+  @State private var slots: [VirtualSlot]
   @State private var error = ""
+  @State private var running = !studioClosed()
+  @State private var saving = false
   @Environment(\.dismiss) private var dismiss
 
+  init(catalog: Catalog, factory: Factory, initial: String?,
+       save: @escaping (String,[VirtualSlot]) throws -> Void) {
+    self.catalog = catalog
+    self.factory = factory
+    self.save = save
+    let name = initial ?? catalog.models.first ?? ""
+    _model = State(initialValue:name)
+    _slots = State(initialValue:catalog.slots(name,factory:factory))
+  }
+
+  var original: [VirtualSlot] { catalog.slots(model,factory:factory) }
+  var enabled: Int { slots.filter(\.enabled).count }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text("Plate names · " + short(model)).font(.title2.bold())
-      Text("Names appear only in PlateTemps. Naming a hidden plate leaves it disabled in Studio. Clear a name to remove it.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
-        GridRow {
-          Text("Bambu Studio").bold()
-          Text("Status").bold()
-          Text("PlateTemps name").bold()
+    VStack(alignment:.leading,spacing:16) {
+      HStack {
+        Text("Virtual plates").font(.title.bold())
+        Spacer()
+        Picker("Printer", selection:$model) {
+          ForEach(catalog.models,id:\.self) { m in
+            let list = catalog.slots(m,factory:factory)
+            Text(short(m) + " · \(list.filter { !$0.enabled }.count) available").tag(m)
+          }
+        }.frame(width:290).disabled(slots != original)
+          .onChange(of:model) { m in slots = catalog.slots(m,factory:factory); error = "" }
+      }
+      HStack(spacing:14) {
+        Image(systemName:"square.3.layers.3d").font(.largeTitle).foregroundStyle(mint)
+        VStack(alignment:.leading,spacing:4) {
+          Text("\(slots.count - enabled) available to enable").font(.title2.bold())
+          Text("\(enabled) enabled · \(slots.count) total for " + short(model)).foregroundStyle(.secondary)
         }
-        ForEach(Set(Plate.choices.map(\.name)).union(hidden).union(names.keys).sorted(), id: \.self) { key in
+        Spacer()
+        ForEach(slots) { slot in
+          RoundedRectangle(cornerRadius:4).fill(slot.enabled ? mint : Color.secondary.opacity(0.24))
+            .frame(width:34,height:12)
+        }
+      }.padding(16).background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
+      Text("Each virtual plate uses a hidden Bambu plate. Studio keeps the original name. Temperature edits are separate and remain on disk when you disable a plate.")
+        .fixedSize(horizontal:false,vertical:true)
+      if slots.isEmpty { Text("No matching hidden plates in the bundled profile.").foregroundStyle(.secondary) }
+      else {
+        Grid(alignment:.leading,horizontalSpacing:18,verticalSpacing:14) {
           GridRow {
-            Text(key)
-            Text(hidden.contains(key) ? "Hidden" : "Available").foregroundStyle(.secondary)
-            TextField("Optional name", text: Binding(get: { names[key] ?? "" }, set: { names[key] = $0 })).frame(width: 210)
+            Text("Enabled").bold()
+            Text("Bambu Studio plate").bold()
+            Text("Name in PlateTemps").bold()
+          }
+          Divider()
+          ForEach($slots) { $slot in
+            GridRow {
+              Toggle(slot.plate.name,isOn:$slot.enabled).labelsHidden().toggleStyle(.switch).tint(mint)
+              Text(slot.plate.name).frame(minWidth:235,alignment:.leading)
+              TextField("Optional name",text:$slot.alias).textFieldStyle(.roundedBorder)
+                .frame(width:230).accessibilityLabel("Alias for " + slot.plate.name)
+            }
           }
         }
       }
-      if !error.isEmpty { Text(error).foregroundStyle(.red) }
+      Divider()
+      Label("Experimental. Check the sliced temperatures and physical plate compatibility before printing.",systemImage:"exclamationmark.triangle")
+        .foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+      if running { Text("Quit Bambu Studio to enable saving.").fontWeight(.medium) }
+      if !error.isEmpty { Text(error).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true) }
       HStack {
+        Button("Reset to current") { slots = original; error = "" }.disabled(slots == original)
+        Button("Reset to factory") {
+          slots = original.map { VirtualSlot(plate:$0.plate,enabled:false,alias:"") }
+          error = ""
+        }.help("Stage disabling all virtual plates and clearing their names for this printer.")
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Save names") {
-          do {
-            stored = try stored.saving(names, for: model)
-            dismiss()
-          } catch { self.error = error.localizedDescription }
-        }.keyboardShortcut(.defaultAction)
-      }
-    }.padding(24).frame(width: 640)
+        Button("Back up and apply") {
+          saving = true
+          defer { saving = false }
+          do { try save(model,slots); dismiss() } catch { self.error = error.localizedDescription }
+        }.buttonStyle(.borderedProminent).tint(running ? Color.gray : mint)
+          .disabled(running || slots == original || saving)
+      }.controlSize(.large)
+    }.padding(24).frame(width:720)
+    .interactiveDismissDisabled(slots != original)
+    .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()) { _ in running = !studioClosed() }
   }
 }

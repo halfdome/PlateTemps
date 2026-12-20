@@ -100,9 +100,24 @@ rejects { _=try Catalog(stock) }
 rejects { _=try Plan(factory.catalog,plate:plate,models:selected,choices:["Basic":Pair(33,34)]) }
 let textured=Plate.choices[1]
 let manualCount=try vault.backup(c)
-precondition(manualCount==items.count)
+precondition(manualCount==items.count + models.count)
 let manual=try vault.snapshots(for:c.root)[0].1
 precondition(manual.manual)
+var slots=c.slots(models[0],factory:factory)
+precondition(slots.count == 1 && !slots[0].enabled)
+slots[0].enabled=true
+slots[0].alias="Frost"
+rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{false})}
+rejects {try vault.saveSlots(slots+[VirtualSlot(plate:plate,enabled:true,alias:"")],model:models[0],in:c,factory:factory,idle:{true})}
+try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})
+let live=try Catalog(base)
+precondition(live.slots(models[0],factory:factory)==slots)
+precondition(live.slots(models[1],factory:factory).first?.enabled==false)
+rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})}
+try vault.undo(manual,in:live,idle:{true})
+let afterManual=try Catalog(base)
+precondition(afterManual.files==c.files)
+print("PASS • printer isolation, unsupported slot rejection, stale and running guards, manual undo")
 let multi=try Plan(c,models:selected,batch:[plate:["Basic":Pair(28,27),"PETG":Pair(67,66)],textured:["Basic":Pair(49,48)]])
 precondition(multi.edits.count==2 && multi.effects.count==5)
 try vault.apply(multi,to:c,idle:{true})
@@ -227,21 +242,33 @@ do {
   print("PASS • per-layer color rules, unavailable defaults and invalid values")
 }
 
-do {
-  let url = temp.appendingPathComponent("settings/PlateNames.json")
-  let initial = try PlateNames.read(url)
-  let cool = Plate(id: "cool", name: "Cool Plate")
-  let first = try initial.saving([cool.name: " Cold plate "], for: models[0], to: url)
-  let loaded = try PlateNames.read(url)
-  precondition(loaded == first)
-  precondition(loaded.label(cool, [models[0]]) == "Cold plate (Cool Plate)")
-  precondition(loaded.label(cool, [models[1]]) == cool.name)
-  precondition(loaded.label(cool, Set(models)) == cool.name)
-  rejects { _ = try initial.saving([:], for: models[0], to: url) }
-  let next = try loaded.saving([cool.name: "Another"], for: models[1], to: url)
-  let cleared = try next.saving([cool.name: " "], for: models[0], to: url)
-  precondition(cleared.plateAliases == [models[1]: [cool.name: "Another"]])
-  try Data("broken".utf8).write(to: url)
-  rejects { _ = try cleared.saving([:], for: models[1], to: url) }
-  print("Plate name tests passed")
+
+if CommandLine.arguments.contains("--installed") {
+  let source = try Factory(URL(fileURLWithPath:"/Applications/BambuStudio.app/Contents/Resources/profiles"))
+  let folder = temp.appendingPathComponent("slot-tests")
+  try fm.copyItem(at: Catalog.standard, to: folder)
+  let initial = try Catalog(folder)
+  for m in initial.models {
+    let original = initial.slots(m,factory:source)
+    print(m, original.filter(\.enabled).count, "enabled of", original.count)
+    guard !original.isEmpty else { continue }
+    let slots = original.map { VirtualSlot(plate:$0.plate,enabled:true,alias:"Test " + $0.id) }
+    try vault.saveSlots(slots,model:m,in:initial,factory:source,idle:{true})
+    let check = try Catalog(folder)
+    precondition(check.slots(m,factory:source) == slots)
+    precondition(check.files.keys.filter{check.files[$0] != initial.files[$0]} == [initial.machinePaths[m]!])
+    for slot in slots {
+      let profiles = check.eligible([m],slot.plate)
+      if let row = profiles.first(where:{$0.title=="Bambu PLA Basic"}) {
+        precondition(source.value(row,slot.plate) != nil)
+        let plan = try Plan(check,plate:slot.plate,models:[m],choices:[row.id:Pair(32,31)])
+        precondition(plan.effects.contains{$0.new == Pair(32,31)})
+      }
+    }
+    let snap = try vault.snapshots(for:check.root)[0].1
+    try vault.undo(snap,in:check,idle:{true})
+    let restored = try Catalog(folder)
+    precondition(restored.files == initial.files)
+  }
+  print("PASS • installed model copies, alias persistence, temperature plans and exact restore")
 }

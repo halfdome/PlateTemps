@@ -5,7 +5,7 @@ A native macOS utility for changing build plate temperatures across Bambu Studio
 **Preview release · macOS 13 or later · Apple silicon and Intel**
 
 > **Before you edit**
-> This unofficial utility changes system filament files shared by Bambu Studio projects. Make a backup, review inherited changes, and check the sliced temperatures before printing. Studio profile updates can replace your changes.
+> This unofficial utility changes system filament and printer model files shared by Bambu Studio projects. Make a backup, review inherited changes, and check the sliced temperatures before printing. Studio profile updates can replace your changes.
 
 ## Install
 
@@ -34,8 +34,8 @@ The read-only source is the BBL catalog bundled inside Bambu Studio on this Mac.
 
 ## Scope and limits
 
-- The app edits the existing BBL filament JSON files in `~/Library/Application Support/BambuStudio/system`. The folder button can point to a copy of that system folder for testing. It does not edit the app bundle, project files, machine G-code or firmware.
-- Supports SuperTack, Textured PEI, Smooth PEI / High Temp, Engineering and Cool Plate where allowed by the printer catalog. It cannot add new plate identities. A zero or missing temperature is treated as unavailable.
+- The app edits the existing BBL filament and machine model JSON files in `~/Library/Application Support/BambuStudio/system`. The folder button can point to a copy of that system folder for testing. It does not edit the app bundle, project files, machine G-code or firmware.
+- Supports SuperTack, Textured PEI, Smooth PEI / High Temp, Engineering, Cool Plate and 3D Effect Plate where allowed by the printer catalog. It cannot add new plate identities. A zero or missing temperature is treated as unavailable.
 - All nozzle sizes are included. One preset can cover several nozzles or printers. Editing that preset changes all of them. Review also lists additional system presets inheriting those values. If another model must stay unchanged, cancel and use **Use Current** on the shared rows. Clearing a checkbox in the main editor leaves pending edits intact.
 - Support and common CF/GF filament names are filtered out. Filament naming varies. Always review the list. User presets and 3MF projects can inherit or override system values. They are outside the system preview.
 - Entries are whole numbers from 1 to 120 °C. This is a format check. Confirm the safe operating range for your specific plate, filament and printer. PlateTemps cannot validate physical compatibility or guarantee adhesion.
@@ -43,7 +43,7 @@ The read-only source is the BBL catalog bundled inside Bambu Studio on this Mac.
 
 ## Backups and recovery
 
-**Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including inherited base files. No selection or pending edit is required. The snapshot excludes pending drafts, personal presets, project files and printer settings. Manual restore replaces later plate temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
+**Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including inherited base files and printer model JSON. No selection or pending edit is required. The snapshot excludes pending drafts, personal presets, project files and device settings. Manual restore replaces later virtual plate and temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
 
 **Backups** lists local snapshots for the selected folder. Choose **Restore** to restore a batch. Each restore first saves a fresh snapshot. Automatic batch restores stop on conflicting changes or catalog version mismatches. If several batches touch the same files, restore the most recent batch first.
 
@@ -53,23 +53,16 @@ Open **Backups → Restore All Bambu Defaults…** even if no snapshot exists. R
 
 You can browse **Backups** while editing. Close preset details and apply or discard pending edits before restoring. Snapshots live in `~/Library/Application Support/PlateTemps/Backups`. Each JSON .backup contains base64-encoded original and replacement bytes. Keep these private. Each file replacement is atomic. If a batch fails the app attempts to roll back its own changes. An interruption such as a power loss can leave a partially applied batch. Reopen PlateTemps and restore that batch before starting Studio. Keep a separate copy of important profiles.
 
-## Custom plate names
+## Virtual plates
 
-Select one printer and click **Plate names…** in the sidebar. Enter a name beside a built-in plate, then choose **Save names**. Clear a field to remove its alias. The plate picker shows the alias alongside the Studio name for a single printer. With multiple printers selected it uses the original names.
+The printer sidebar shows **enabled / total**. Choose **Virtual plates…** and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
 
-PlateTemps stores these labels separately in `~/Library/Application Support/PlateTemps/PlateNames.json`. For example, an H3C mapping might look like this
+1. Enable a slot and optionally give it a name. For example, H3C can use Cool Plate as “My Cold Plate”.
+2. Quit Studio and click **Back up and apply**. The app writes only that model’s visibility list and `platetemps_aliases` mapping. Studio continues to display the original plate name.
+3. Select the plate in the temperature editor. Bundled temperature values are reference values even for factory-hidden plates. Check shared presets before applying edits.
+4. **Reset to current** drops staged changes. **Reset to factory** stages disabling all virtual plates on this model and clearing their names. Apply to save. Existing temperature edits stay in place. Use **Backups** to restore a prior model file.
 
-```json
-{
-  "plateAliases": {
-    "Bambu Lab H3C": {
-      "Cool Plate": "My cold plate"
-    }
-  }
-}
-```
-
-Names apply across catalogs for the same model. Temperature backups and resets leave names alone. Hidden entries can be labeled for reference. They stay hidden in Studio and remain excluded from temperature edits. A label does not establish printer compatibility.
+Experimental feature. Visibility in Studio does not establish physical compatibility, plate detection, firmware support or correct start G-code. A profile update may overwrite aliases or visibility.
 
 ## Build and test
 
