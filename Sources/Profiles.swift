@@ -347,3 +347,11 @@ extension Plan {
     }
   }
 }
+
+extension Catalog {
+  func hiddenNames(_ model: String) -> Set<String> {
+    Set((blocked[model] ?? []).filter { !$0.isEmpty }.map {
+      $0 == "Supertack Plate" ? Plate.choices[0].name : $0
+    })
+  }
+}

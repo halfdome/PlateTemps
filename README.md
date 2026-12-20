@@ -53,6 +53,24 @@ Open **Backups → Restore All Bambu Defaults…** even if no snapshot exists. R
 
 You can browse **Backups** while editing. Close preset details and apply or discard pending edits before restoring. Snapshots live in `~/Library/Application Support/PlateTemps/Backups`. Each JSON .backup contains base64-encoded original and replacement bytes. Keep these private. Each file replacement is atomic. If a batch fails the app attempts to roll back its own changes. An interruption such as a power loss can leave a partially applied batch. Reopen PlateTemps and restore that batch before starting Studio. Keep a separate copy of important profiles.
 
+## Custom plate names
+
+Select one printer and click **Plate names…** in the sidebar. Enter a name beside a built-in plate, then choose **Save names**. Clear a field to remove its alias. The plate picker shows the alias alongside the Studio name for a single printer. With multiple printers selected it uses the original names.
+
+PlateTemps stores these labels separately in `~/Library/Application Support/PlateTemps/PlateNames.json`. For example, an H3C mapping might look like this
+
+```json
+{
+  "plateAliases": {
+    "Bambu Lab H3C": {
+      "Cool Plate": "My cold plate"
+    }
+  }
+}
+```
+
+Names apply across catalogs for the same model. Temperature backups and resets leave names alone. Hidden entries can be labeled for reference. They stay hidden in Studio and remain excluded from temperature edits. A label does not establish printer compatibility.
+
 ## Build and test
 
 Use a Mac with Xcode 16 or later or compatible Command Line Tools. No third-party packages are required.

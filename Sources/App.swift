@@ -94,6 +94,8 @@ struct Editor: View {
   @State private var root = Catalog.standard
   @State private var catalog: Catalog?
   @State private var selected = Set<String>()
+  @State private var plateNames = PlateNames()
+  @State private var naming = false
   @State private var plate = Plate.choices[0]
   @State private var detail=[Line]()
   @State private var detailTitle=""
@@ -178,7 +180,16 @@ struct Editor: View {
           .regularMaterial, in: RoundedRectangle(cornerRadius: 12))
       }
     }
-    .onAppear { if catalog == nil { reload() } }
+    .onAppear {
+      if catalog == nil { reload() }
+      do { plateNames = try PlateNames.read() } catch { failure = error.localizedDescription }
+    }
+    .sheet(isPresented: $naming) {
+      if let model = selected.first, let c = catalog {
+        PlateNameEditor(model: model, hidden: c.hiddenNames(model), stored: $plateNames,
+                        names: plateNames.plateAliases[model] ?? [:])
+      }
+    }
     .onChange(of: selected) { _ in excluded=[]; rebuild() }
     .onChange(of: plate) { _ in rebuild() }
 
@@ -378,6 +389,11 @@ struct Editor: View {
           }
         }
       }.disabled(!drafts.isEmpty || !detail.isEmpty)
+      Button("Plate names…") {
+        do { plateNames = try PlateNames.read(); naming = true }
+        catch { failure = error.localizedDescription }
+      }.disabled(selected.count != 1 || catalog == nil || !detail.isEmpty)
+        .help("Select one printer to assign custom plate names.")
       Divider()
       VStack(alignment:.leading,spacing:5) {
         Text("Bambu Studio").font(.headline)
@@ -495,7 +511,7 @@ struct Editor: View {
         Picker("Plate",selection:$plate) {
           ForEach(Plate.choices) { p in
             let n=drafts.keys.filter{$0.plate==p}.count
-            Text(p.name + (n>0 ? "  (\(n))":"")).tag(p)
+            Text(plateNames.label(p, selected) + (n>0 ? "  (\(n))":"")).tag(p)
           }
         }.frame(maxWidth:355)
         Picker("Group by",selection:$byType) {
@@ -1065,5 +1081,47 @@ struct Review: View {
       .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()) { _ in
         running = !studioClosed()
       }
+  }
+}
+
+private struct PlateNameEditor: View {
+  let model: String
+  let hidden: Set<String>
+  @Binding var stored: PlateNames
+  @State var names: [String: String]
+  @State private var error = ""
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Plate names · " + short(model)).font(.title2.bold())
+      Text("Names appear only in PlateTemps. Naming a hidden plate leaves it disabled in Studio. Clear a name to remove it.")
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
+        GridRow {
+          Text("Bambu Studio").bold()
+          Text("Status").bold()
+          Text("PlateTemps name").bold()
+        }
+        ForEach(Set(Plate.choices.map(\.name)).union(hidden).union(names.keys).sorted(), id: \.self) { key in
+          GridRow {
+            Text(key)
+            Text(hidden.contains(key) ? "Hidden" : "Available").foregroundStyle(.secondary)
+            TextField("Optional name", text: Binding(get: { names[key] ?? "" }, set: { names[key] = $0 })).frame(width: 210)
+          }
+        }
+      }
+      if !error.isEmpty { Text(error).foregroundStyle(.red) }
+      HStack {
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Save names") {
+          do {
+            stored = try stored.saving(names, for: model)
+            dismiss()
+          } catch { self.error = error.localizedDescription }
+        }.keyboardShortcut(.defaultAction)
+      }
+    }.padding(24).frame(width: 640)
   }
 }

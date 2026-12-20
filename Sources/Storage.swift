@@ -157,3 +157,36 @@ struct Vault {
     }
   }
 }
+
+struct PlateNames: Codable, Equatable {
+  var plateAliases: [String: [String: String]] = [:]
+  static let file = Vault.standard.directory.deletingLastPathComponent()
+    .appendingPathComponent("PlateNames.json")
+
+  static func read(_ url: URL = file) throws -> PlateNames {
+    do { return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url)) }
+    catch CocoaError.fileReadNoSuchFile { return Self() }
+  }
+
+  func saving(_ names: [String: String], for model: String, to url: URL = file) throws -> Self {
+    guard try Self.read(url) == self else {
+      throw Problem("Plate names changed on disk. Reopen Plate names to reload them.")
+    }
+    var updated = self
+    let clean = names.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.value.isEmpty && $0.value != $0.key }
+    updated.plateAliases[model] = clean.isEmpty ? nil : clean
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                             withIntermediateDirectories: true)
+    try encoder.encode(updated).write(to: url, options: .atomic)
+    return updated
+  }
+
+  func label(_ plate: Plate, _ models: Set<String>) -> String {
+    guard models.count == 1, let model = models.first,
+          let alias = plateAliases[model]?[plate.name] else { return plate.name }
+    return alias + " (" + plate.name + ")"
+  }
+}

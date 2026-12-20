@@ -226,3 +226,22 @@ do {
   precondition(TemperatureMark.proposed(121,current:40,stock:45) == .invalid)
   print("PASS • per-layer color rules, unavailable defaults and invalid values")
 }
+
+do {
+  let url = temp.appendingPathComponent("settings/PlateNames.json")
+  let initial = try PlateNames.read(url)
+  let cool = Plate(id: "cool", name: "Cool Plate")
+  let first = try initial.saving([cool.name: " Cold plate "], for: models[0], to: url)
+  let loaded = try PlateNames.read(url)
+  precondition(loaded == first)
+  precondition(loaded.label(cool, [models[0]]) == "Cold plate (Cool Plate)")
+  precondition(loaded.label(cool, [models[1]]) == cool.name)
+  precondition(loaded.label(cool, Set(models)) == cool.name)
+  rejects { _ = try initial.saving([:], for: models[0], to: url) }
+  let next = try loaded.saving([cool.name: "Another"], for: models[1], to: url)
+  let cleared = try next.saving([cool.name: " "], for: models[0], to: url)
+  precondition(cleared.plateAliases == [models[1]: [cool.name: "Another"]])
+  try Data("broken".utf8).write(to: url)
+  rejects { _ = try cleared.saving([:], for: models[1], to: url) }
+  print("Plate name tests passed")
+}
