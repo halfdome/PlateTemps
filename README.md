@@ -11,11 +11,11 @@ A native macOS utility for changing build plate temperatures across Bambu Studio
 
 Download the ZIP ending in `-macOS.zip` from [GitHub Releases](https://github.com/halfdome/PlateTemps/releases). Extract it and open PlateTemps. The prebuilt preview is ad-hoc signed and has no Apple notarization. macOS may block downloaded builds. If you prefer, build from reviewed source using the instructions below.
 
-The left sidebar shows the Bambu Studio app version, the app path used for defaults and the active system profile directory. Click the app path to reveal Bambu Studio in Finder or the system path to open the profiles folder. Right-click either path to copy it. Catalog versions are separate. Launch Bambu Studio at least once and complete printer setup. PlateTemps reads the local BBL system catalog. The catalog includes printers you may not own.
+The left sidebar shows the Bambu Studio app version, the app path used for defaults and the active system profile directory. Click the app path to reveal Bambu Studio in Finder or the system path to open the profiles folder. Right-click either path to copy it. Click the info button beside Bambu Studio for installed and bundled catalog versions. Launch Bambu Studio at least once and complete printer setup. PlateTemps reads the local BBL system catalog. The catalog includes printers you may not own.
 
 ## Getting started
 
-The **Guide** follows your progress across both tabs. On first launch, a small arrow points to the printer list unless Reduce Motion is on. **Hide guide** keeps it hidden until you select **Guide** again.
+The welcome guide appears until you choose a printer. Open **Guide** from either tab for help with your current step. On first launch, a small arrow points to the printer list unless Reduce Motion is on. Use the **…** menu to back up, reload or choose a different profile folder.
 
 Both tabs share one draft. Leave Bambu Studio open while editing and reviewing. Only the final **Back up and apply** requires Studio to be closed.
 
@@ -34,6 +34,8 @@ In the **Plate** menu and the **Visibility** column, ⚪ **Disabled** means the 
 Temperature settings puts PLA, PETG and TPU first whenever available. BVOH always appears last. The remaining types are ordered by how often you save temperature edits in PlateTemps, with alphabetical ties. Each verified save counts once per directly edited type, even across multiple plates and nozzles. Counts start in 0.6.4 and stay local to each profile folder. Restores, automatic inherited changes and canceled drafts do not count.
 
 ## Edit several temperatures at once
+
+Choose **Group by** to switch between filament types and individual presets. Use the **Select** menu for selection commands. Open **Bulk edit** to show the layer fields, **Fill selected** and reset controls.
 
 1. Select printers in the sidebar and choose a plate. **Filament types** lists one row per eligible material. Edit Initial and Other directly for several types. Each cell changes only its layer across included presets of that type. Editing either layer automatically checks the changed presets. Returning both layers to the installed values clears their checkmarks. Automatic deselection keeps the preset editable. Other manual selections stay unchanged.
 2. Click a type name to open its preset table. All presets start checked. Uncheck exceptions, edit cells or use **Fill selected**, then choose **Keep edits** to stage edits and remember the subset for this plate. **Cancel** restores the prior edits and selection. Unchecking a preset preserves edits made before opening this table. Search leaves hidden selections checked. **Clear selection** then **Select shown** targets only search results.
@@ -63,7 +65,7 @@ The read-only source is the BBL catalog bundled inside Bambu Studio on this Mac.
 
 ## Backups and recovery
 
-**Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including inherited base files and printer model JSON. No selection or pending edit is required. The snapshot excludes pending drafts, personal presets, project files and device settings. Manual restore replaces later virtual plate and temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
+**… → Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including inherited base files and printer model JSON. No selection or pending edit is required. The snapshot excludes pending drafts, personal presets, project files and device settings. Manual restore replaces later virtual plate and temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
 
 **Backups** lists local snapshots for the selected folder. Choose **Restore** to restore a batch. Each restore first saves a fresh snapshot. Automatic batch restores stop on conflicting changes or catalog version mismatches. If several batches touch the same files, restore the most recent batch first.
 

@@ -1,3 +1,11 @@
+# PlateTemps 0.8.0 · macOS preview
+
+The active tab has a subtle underline. Choose a printer to move from the welcome guide to the editor. Open **Guide** at any time for the next step.
+
+The plate picker sits above the table. **Group by** switches between types and presets. **Select** and **Bulk edit** keep batch commands together. Disabled plates show only the picker and instructions for enabling the plate.
+
+Use **…** for manual backup and profile actions. Catalog versions are available from the info button beside Bambu Studio.
+
 # PlateTemps 0.7.4 · macOS preview
 
 Temperature settings now explains why a disabled plate has no presets and offers **Open Virtual plates**. Enabled plates without eligible presets have a separate message.
