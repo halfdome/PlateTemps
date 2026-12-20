@@ -38,7 +38,7 @@ for item in items {
   case "base":
     obj = [
       "name": item, "instantiation": "false", "filament_type": ["PLA"], plate.keys[0]: ["45"],
-      plate.keys[1]: ["45"], "cool_plate_temp": ["30"], "textured_plate_temp":["55"], "textured_plate_temp_initial_layer":["55"],
+      plate.keys[1]: ["45"], "cool_plate_temp": ["30"], "cool_plate_temp_initial_layer":["30"], "textured_plate_temp":["55"], "textured_plate_temp_initial_layer":["55"],
     ]
   case "Basic": obj["compatible_printers"] = [models[0] + " 0.4 nozzle", models[1] + " 0.6 nozzle"]
   case "Disabled": obj[plate.keys[0]] = ["0"]
@@ -108,6 +108,44 @@ precondition(slots.count == 1 && !slots[0].enabled)
 slots[0].enabled=true
 slots[0].alias="Frost"
 slots[0].description="PLA · 25°C\nSmooth side"
+do {
+  let cool = slots[0].plate
+  let simulated = c.previewing(slots,for:selected)
+  precondition(!c.supports(models[0],cool) && simulated.supports(models[0],cool))
+  precondition(simulated.plateLabel(cool,for:selected) == "Frost (Cool Plate)")
+  precondition(simulated.eligible(selected,cool).contains { $0.id == "Matte" })
+  let mixed = try Plan(c, models:selected, batch:[cool:["Matte":Pair(25,24)],plate:["Matte":Pair(33,32)]],slots:slots,factory:factory)
+  precondition(mixed.slotChanges.count == 1 && mixed.edits.count == 2 && mixed.effects.count == 2)
+  let untouched = try Catalog(base)
+  precondition(untouched.files == c.files)
+  rejects { try vault.apply(mixed,to:c,idle:{false}) }
+  var checks = 0
+  rejects { try vault.apply(mixed,to:c,idle:{ checks += 1; return checks < 3 }) }
+  let rolledBack = try Catalog(base)
+  precondition(rolledBack.files == c.files)
+  let previousCount = try vault.snapshots(for:c.root).count
+  try vault.apply(mixed,to:c,idle:{true})
+  let saved = try Catalog(base)
+  try mixed.verifySaved(in:saved)
+  precondition(saved.slots(models[0],factory:factory) == slots)
+  precondition(saved.profiles["Matte"]?.temperatures(cool) == Pair(25,24))
+  let records = try vault.snapshots(for:c.root)
+  precondition(records.count == previousCount + 1 && records[0].1.originals.count == 2)
+  var off = slots
+  off[0].enabled = false
+  let disable = try Plan(saved,models:selected,batch:[cool:["Matte":Pair(21,20)]],slots:off,factory:factory)
+  try vault.apply(disable,to:saved,idle:{true})
+  let hidden = try Catalog(base)
+  try disable.verifySaved(in:hidden)
+  precondition(!hidden.supports(models[0],cool) && hidden.profiles["Matte"]?.temperatures(cool) == Pair(21,20))
+  try vault.undo(vault.snapshots(for:c.root)[0].1,in:hidden,idle:{true})
+  let visible = try Catalog(base)
+  precondition(visible.files == saved.files)
+  try vault.undo(records[0].1,in:visible,idle:{true})
+  let restored = try Catalog(base)
+  precondition(restored.files == c.files)
+  print("PASS • combined enable/disable, preview alias, merged temperatures, one backup, rollback and undo")
+}
 rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{false})}
 rejects {try vault.saveSlots(slots+[VirtualSlot(plate:plate,enabled:true,alias:"")],model:models[0],in:c,factory:factory,idle:{true})}
 try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})

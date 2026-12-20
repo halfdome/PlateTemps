@@ -15,25 +15,15 @@ The left sidebar shows the Bambu Studio app version, the app path used for defau
 
 ## Getting started
 
-**Already using an official plate?** Start at step 2. For a saved virtual plate, click **Set temps →** on its row to go directly to that plate.
+Both tabs share one draft. Leave Bambu Studio open while editing and reviewing. Only the final **Back up and apply** requires Studio to be closed.
 
-### 1. Enable and save a virtual plate
+1. **Virtual plates** — Choose a printer, turn on a hidden plate and optionally enter a name and description. Click **Set temps →** immediately. To use an official plate, start in **Temperature settings**.
+2. **Temperature settings** — Check the printer and plate. Edit **Initial** for the first layer and **Other** for subsequent layers. Switch tabs and edit other plates for the same printer as needed. In preset details, choose **Keep edits** to return to the table.
+3. **Review changes…** — Open the review from either tab. Check the plate settings, temperatures, inherited edits and all affected printers. **Cancel** returns to the draft. Quit Studio with **⌘Q**, check the confirmation box and click **Back up and apply** once. Wait for **Saved and verified** before reopening Studio.
 
-- Open **Virtual plates** and choose one printer in the sidebar.
-- Turn on **Enabled** beside the Bambu plate you want to reuse. Naming a plate alone leaves it disabled. **Customized Name** and **Description** are optional. Studio will still use the Bambu name.
-- Quit Bambu Studio with **⌘Q**. Click **Back up and apply** at the bottom right. This saves the plate settings and opens **Temperature settings**. If you enabled several plates, check which one is selected.
+Each batch creates one recovery backup containing all changed printer and filament files. **Back up now** remains an optional snapshot of what is already on disk. It does not apply your draft.
 
-**To disable a virtual plate**, switch it off. **Pending disable** means it is still enabled in Studio. The counters reflect saved settings. Quit Studio and click **Back up and apply** to disable it, or **Reset to current** to cancel. Disabling alone keeps names, descriptions and temperatures.
-
-**Why is Set temps disabled?** If the row says **Enable plate first**, turn its switch on. If it says **Apply changes first**, the printer has unsaved changes. This includes edits to a name or description on any row. Choose **Back up and apply** to keep the edits or **Reset to current** to discard them. The toolbar’s **Back up now** only copies saved files.
-
-### 2. Edit and save temperatures
-
-- Check the printer and plate in **Temperature settings**. Enter first-layer temperatures under **Initial** and subsequent layers under **Other**.
-- With Studio closed, click **Review and save…**. Review all affected printers, check the confirmation box and click **Back up and save**.
-- Wait for **Saved and verified**, then reopen Studio. Check the original Bambu plate name and the sliced temperatures before printing.
-
-Switching tabs preserves drafts. Use **Guide** to reopen the instructions.
+**Disabling a plate** leaves it editable until you apply. Stored temperatures stay in the profile. If you undo a new activation while temperatures are pending, re-enable it or discard those temperature edits before saving. **Reset to current** in Virtual plates discards plate changes only. **Discard temperatures** clears temperature edits across all plates. Finish the draft before switching printers or profile folders.
 
 ## Filament order
 
@@ -48,8 +38,8 @@ Temperature settings puts PLA, PETG and TPU first whenever available. BVOH alway
    - Type edits respect exclusions until you reselect presets, reload or change printers. Use the **Presets** view for explicit individual overrides. Review blocks inherited changes to excluded presets.
 3. Check multiple types or presets to fill them with the same temperature using **Fill selected**. The minus icon indicates partial selection. Click the header checkbox to select all eligible presets in this table, including filtered and collapsed rows. A dash means partial selection. Click a checked header to clear the selection. This preserves pending edits. **Select all presets** uses the same scope. In the type view, it respects the included subset. **Select shown** adds visible results. Unlink the layer fields for different values. Clearing the selection keeps pending edits.
 4. Switch plates to stage more edits. Switching plates clears manual selections and filters. Pending edits remain checked when you return. The plate menu shows counts. Choose printers before editing. Discard or apply pending edits to change printers.
-5. **Use Current** discards the pending changes to both layers on this plate and restores each preset’s installed values. **Use Default** stages each preset’s own Bambu temperatures, skipping missing defaults. Row buttons act on that preset or the included presets of that type or subtype. The buttons in the bulk bar act on checked presets, including hidden selections. **Discard edits** cancels all pending edits across plates.
-6. Quit Bambu Studio with ⌘Q. While Studio is running, **Review and save…**, ⌘S and the final save action are disabled. Pending edits remain available. Click **Review and save…** (⌘S), check all affected printers, and choose **Back up and save**. Review covers all edits, including filtered rows, other plates and inherited effects.
+5. **Use Current** discards the pending changes to both layers on this plate and restores each preset’s installed values. **Use Default** stages each preset’s own Bambu temperatures, skipping missing defaults. Row buttons act on that preset or the included presets of that type or subtype. The buttons in the bulk bar act on checked presets, including hidden selections. **Discard temperatures** cancels all pending temperature edits across plates.
+6. Click **Review changes…** (⌘S), check all affected printers and plates, quit Studio and choose **Back up and apply**. This includes pending virtual plate changes and edits to filtered rows.
 7. Wait for **Saved and verified**. The app reloads the catalog and checks every affected temperature. Editing, checking rows, **Keep edits** and **Back up now** alone do not write changes. Reopen Studio and verify the intended filament, printer, nozzle, and plate under **Filament → Print temperature**. Check the sliced temperature before printing and test a small part first.
 
 For a first test, copy the system folder and select the copy using the folder button. Change a single preset, save, then use **Backups** to undo the edit.
@@ -84,8 +74,8 @@ You can browse **Backups** while editing. Close preset details and apply or disc
 The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
 
 1. Enable a slot. Use **Customized Name** and **Description** for an optional name and notes specific to that printer and plate. For example, H3C can use Cool Plate as “My Cold Plate”.
-2. Quit Studio and click **Back up and apply**. The app writes only that model’s visibility list, `platetemps_aliases` and `platetemps_descriptions`. Studio continues to display the original plate name.
-3. Select the plate in the temperature editor. Bundled temperature values are reference values even for factory-hidden plates. Check shared presets before applying edits.
+2. Click **Set temps →** to edit the draft plate immediately. Check shared presets before applying changes.
+3. Use **Review changes…** and **Back up and apply** once. PlateTemps updates the printer model’s visibility list, `platetemps_aliases` and `platetemps_descriptions` alongside the edited filament profiles. Studio still displays the original plate name.
 4. **Reset to current** drops staged changes. **Reset to factory** stages disabling all virtual plates on this model and clearing their names and descriptions. Apply to save. Existing temperature edits stay in place. Use **Backups** to restore a prior model file.
 
 Experimental feature. Visibility in Studio does not establish physical compatibility, plate detection, firmware support or correct start G-code. A profile update may overwrite names, descriptions or visibility.

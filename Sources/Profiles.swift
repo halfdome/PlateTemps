@@ -86,8 +86,8 @@ struct Catalog {
   let models: [String]
   let machinePaths: [String: String]
   let plateDescriptions: [String: [String: String]]
-  let plateAliases: [String: [String: String]]
-  let blocked: [String: Set<String>]
+  private(set) var plateAliases: [String: [String: String]]
+  private(set) var blocked: [String: Set<String>]
   let profiles: [String: Profile]
   let files: [String: Data]
   let visible: [Profile]
@@ -228,9 +228,35 @@ struct Effect: Identifiable {
   var id: String { plate.id + "/" + profile.id }
 }
 
+extension Catalog {
+  // Both newly enabled and pending-disable slots remain editable until Apply.
+  func previewing(_ slots: [VirtualSlot]?, for models: Set<String>) -> Catalog {
+    guard let slots, models.count == 1, let model = models.first else { return self }
+    var preview = self
+    for slot in slots {
+      if slot.enabled {
+        preview.blocked[model]?.remove(slot.plate.name)
+        if slot.id == "supertack" { preview.blocked[model]?.remove("Supertack Plate") }
+      }
+      let label = slot.alias.trimmingCharacters(in:.whitespacesAndNewlines)
+      preview.plateAliases[model,default:[:]][slot.plate.name] = label.isEmpty || label == slot.plate.name ? nil : label
+    }
+    return preview
+  }
+}
+
+struct SlotChange {
+  let before: VirtualSlot
+  let after: VirtualSlot
+}
+
 struct Plan {
+  let slotChanges: [SlotChange]
+  let factoryReference: (url:URL,bytes:Data)?
   let plates: [Plate]
-  var summary:String { plates.map(\.name).joined(separator:", ") }
+  var summary:String {
+    ((slotChanges.isEmpty ? [] : ["Virtual plates"]) + plates.map(\.name)).joined(separator:", ")
+  }
   let selected: Set<String>
   let effects: [Effect]
   let edits: [String: Data]
@@ -238,7 +264,20 @@ struct Plan {
   init(_ catalog: Catalog, plate: Plate, models: Set<String>, choices: [String: Pair]) throws {
     try self.init(catalog,models:models,batch:[plate:choices])
   }
-  init(_ catalog:Catalog,models:Set<String>,batch:[Plate:[String:Pair]]) throws {
+  init(_ original:Catalog,models:Set<String>,batch:[Plate:[String:Pair]],slots:[VirtualSlot]? = nil,factory:Factory? = nil) throws {
+    var machineEdits = [String:Data]()
+    if let slots {
+      guard models.count == 1, let model = models.first, let factory else { throw Problem("Choose one printer with matching Studio defaults.") }
+      let edit = try original.slotEdit(slots,model:model,factory:factory)
+      let before = original.slots(model,factory:factory)
+      slotChanges = zip(before,slots).compactMap { $0 == $1 ? nil : SlotChange(before:$0,after:$1) }
+      factoryReference = edit.reference
+      if !slotChanges.isEmpty { machineEdits[edit.path] = edit.bytes }
+    } else {
+      slotChanges = []
+      factoryReference = nil
+    }
+    let catalog = original.previewing(slots,for:models)
     guard !catalog.readOnly, Set(batch.keys).isSubset(of:Plate.choices) else { throw Problem("Invalid editing target.") }
     var objects = [String:JSON]()
     var effects = [Effect]()
@@ -291,13 +330,14 @@ struct Plan {
       effects.append(Effect(plate:plate,profile:p,old:old,new:new,direct:direct.contains(p.path)))
     }
     }
-    guard !objects.isEmpty else { throw Problem("The selected temperatures already match.") }
+    guard !objects.isEmpty || !machineEdits.isEmpty else { throw Problem("The selected temperatures already match.") }
     self.plates = plates
     self.selected = models
     self.effects = effects
-    self.edits = try objects.mapValues {
+    let temperatureEdits = try objects.mapValues {
       try JSONSerialization.data(withJSONObject:$0,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
     }
+    self.edits = try temperatureEdits.merging(machineEdits) { _,_ in throw Problem("Overlapping printer and filament paths") }
   }
 }
 

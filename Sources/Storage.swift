@@ -55,6 +55,11 @@ struct Vault {
   }
 
   func apply(_ plan: Plan, to catalog: Catalog, purpose:String? = nil, idle: () -> Bool) throws {
+    if let reference = plan.factoryReference {
+      guard try Data(contentsOf:reference.url) == reference.bytes else {
+        throw Problem("Studio defaults changed. Reload before applying.")
+      }
+    }
     try commit(catalog, edits: plan.edits, purpose: purpose ?? plan.summary, idle: idle)
   }
 
@@ -183,13 +188,22 @@ private func unknownExclusions(_ value: String) -> [String] {
 extension Vault {
   func saveSlots(_ slots: [VirtualSlot], model: String, in catalog: Catalog,
                  factory: Factory, idle: () -> Bool) throws {
+    let plan = try Plan(catalog, models:[model], batch:[:], slots:slots, factory:factory)
+    try apply(plan,to:catalog,idle:idle)
+  }
+}
+
+extension Catalog {
+  func slotEdit(_ slots: [VirtualSlot], model:String, factory:Factory) throws -> (path:String, bytes:Data, reference:(url:URL,bytes:Data)) {
+    let catalog = self
     let original = catalog.slots(model, factory: factory)
     guard !catalog.readOnly, !original.isEmpty, slots.map(\.plate) == original.map(\.plate),
           let path = catalog.machinePaths[model], let raw = catalog.files[path],
           var obj = try JSONSerialization.jsonObject(with: raw) as? JSON,
           let excluded = obj["not_support_bed_type"] as? String,
           let source = factory.catalog.machinePaths[model],
-          try Data(contentsOf: checkedPath(factory.catalog.root,source)) == factory.catalog.files[source]
+          let referenceBytes = factory.catalog.files[source],
+          try Data(contentsOf: checkedPath(factory.catalog.root,source)) == referenceBytes
     else { throw Problem("Printer defaults missing or changed. Reload before editing virtual plates.") }
     var notes = catalog.plateDescriptions[model] ?? [:]
     var names = catalog.plateAliases[model] ?? [:]
@@ -217,7 +231,6 @@ extension Vault {
     else { obj["platetemps_aliases"] = names }
     obj["not_support_bed_type"] = hidden.joined(separator: ";")
     let bytes = try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
-    guard bytes != raw else { return }
-    try commit(catalog, edits: [path: bytes], purpose: "Virtual plates • " + model, idle: idle)
+    return (path,bytes,(try checkedPath(factory.catalog.root,source),referenceBytes))
   }
 }

@@ -1,10 +1,10 @@
-# PlateTemps 0.6.6 · macOS preview
+# PlateTemps 0.7.0 · macOS preview
 
-Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
+## One draft for both tabs
 
-Each virtual plate now has **Customized Name** and **Description** fields. Multiline notes are included in backups.
+Enable a virtual plate and click **Set temps →** immediately. Adjust names, descriptions, visibility and temperatures in either order. Review changes from either tab, including edits to other plates for the selected printer.
 
-Virtual plate switches show pending changes. Counts reflect the saved profile until **Back up and apply** completes.
+Bambu Studio can stay open during editing and review. Quit it before the final **Back up and apply**. The batch gets one recovery backup for the printer and filament files together. Canceling review keeps your edits.
 
 ## Filament order
 
@@ -12,7 +12,7 @@ PLA, PETG and TPU appear first. BVOH stays last. Other types follow by frequency
 
 ## Guided setup
 
-The guide now explains both save steps. Disabled **Set temps** buttons show whether to enable the plate or apply pending changes first.
+The guide walks through choosing a plate, setting temperatures and applying the combined draft.
 
 The app starts on **Virtual plates** with an inline two-step guide. Use **Temperature settings** directly for official plates or follow **Set temps →** on an enabled virtual plate. Switching tabs preserves pending edits.
 
@@ -25,7 +25,7 @@ This feature is experimental. Check plate detection, start G-code and temperatur
 ## Getting started
 
 1. Download the macOS ZIP and extract PlateTemps.app. This preview is ad-hoc signed and has no Apple notarization. macOS may block it. Build from source if you prefer.
-2. Launch PlateTemps and check the system folder in the sidebar. Choose **Back up now** before editing.
+2. Launch PlateTemps and check the system folder in the sidebar. Use **Back up now** if you want an extra snapshot.
 3. Select a printer and plate. Expand a filament subtype to inspect its nozzle presets. Verify all affected printers in the review.
 4. Quit Bambu Studio with ⌘Q to enable saving. Wait for **Saved and verified** before reopening Studio.
 
