@@ -13,6 +13,15 @@ Download the ZIP ending in `-macOS.zip` from [GitHub Releases](https://github.co
 
 The left sidebar shows the Bambu Studio app version, the app path used for defaults and the active system profile directory. Click the app path to reveal Bambu Studio in Finder or the system path to open the profiles folder. Right-click either path to copy it. Catalog versions are separate. Launch Bambu Studio at least once and complete printer setup. PlateTemps reads the local BBL system catalog. The catalog includes printers you may not own.
 
+## Getting started
+
+PlateTemps opens on **Virtual plates** with a two-step guide. Hide it for more room or use **Guide** to bring it back.
+
+1. Choose a printer. Enable a hidden plate, add an optional name and quit Studio before choosing **Back up and apply**. The app opens **Temperature settings** with the first newly enabled plate selected. For an already enabled virtual plate, choose **Set temps →** on its row.
+2. In **Temperature settings**, adjust initial and other layer temperatures, review affected presets, and save. Reopen Studio and check your sliced values. For an existing official plate, go straight to this tab.
+
+Switching tabs keeps unsaved edits. Finish or reset them before editing in the other tab.
+
 ## Edit several temperatures at once
 
 1. Select printers in the sidebar and choose a plate. **Filament types** lists one row per eligible material. Edit Initial and Other directly for several types. Each cell changes only its layer across included presets of that type. Editing either layer automatically checks the changed presets. Returning both layers to the installed values clears their checkmarks. Automatic deselection keeps the preset editable. Other manual selections stay unchanged.
@@ -55,7 +64,7 @@ You can browse **Backups** while editing. Close preset details and apply or disc
 
 ## Virtual plates
 
-The printer sidebar shows **enabled / total**. Choose **Virtual plates…** and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
+The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
 
 1. Enable a slot and optionally give it a name. For example, H3C can use Cool Plate as “My Cold Plate”.
 2. Quit Studio and click **Back up and apply**. The app writes only that model’s visibility list and `platetemps_aliases` mapping. Studio continues to display the original plate name.
