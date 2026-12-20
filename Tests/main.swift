@@ -111,8 +111,17 @@ slots[0].description="PLA · 25°C\nSmooth side"
 do {
   let cool = slots[0].plate
   precondition(c.pickerLabel(cool,for:[],draft:nil) == cool.name)
-  precondition(c.pickerLabel(cool,for:selected,draft:nil) == "Cool Plate (Disabled)")
-  precondition(c.pickerLabel(cool,for:selected,draft:slots) == "Frost (Cool Plate) (Pending)")
+  precondition(c.pickerLabel(cool,for:selected,draft:nil) == "⚪ Cool Plate (Disabled)")
+  precondition(c.pickerLabel(cool,for:selected,draft:slots) == "🟠 Frost (Cool Plate) (Pending)")
+  var named = slots
+  named[0].enabled = false
+  precondition(c.pickerLabel(cool,for:selected,draft:named) == "⚪ Frost (Cool Plate) (Disabled)")
+  named[0].description = "Updated notes"
+  precondition(c.visibility(cool,for:selected,draft:named) == .disabled)
+  named[0].enabled = true
+  precondition(c.visibility(cool,for:selected,draft:named) == .pending)
+  named[0].enabled = false
+  precondition(c.visibility(cool,for:selected,draft:named) == .disabled)
   let simulated = c.previewing(slots,for:selected)
   precondition(!c.supports(models[0],cool) && simulated.supports(models[0],cool))
   precondition(simulated.plateLabel(cool,for:selected) == "Frost (Cool Plate)")
@@ -134,17 +143,20 @@ do {
   precondition(saved.profiles["Matte"]?.temperatures(cool) == Pair(25,24))
   let records = try vault.snapshots(for:c.root)
   precondition(records.count == previousCount + 1 && records[0].1.originals.count == 2)
+  var renamed = slots
+  renamed[0].alias = "Frost II"
+  precondition(saved.pickerLabel(cool,for:selected,draft:renamed) == "🟢 Frost II (Cool Plate) (Enabled)")
   var off = slots
   off[0].enabled = false
-  precondition(saved.pickerLabel(cool,for:Set(models),draft:nil) == "Cool Plate (Enabled on 1/3)")
-  precondition(saved.pickerLabel(cool,for:selected,draft:nil) == "Frost (Cool Plate) (Enabled)")
-  precondition(saved.pickerLabel(cool,for:selected,draft:off) == "Frost (Cool Plate) (Pending)")
+  precondition(saved.pickerLabel(cool,for:Set(models),draft:nil) == "🔵 Cool Plate (Enabled on 1/3)")
+  precondition(saved.pickerLabel(cool,for:selected,draft:nil) == "🟢 Frost (Cool Plate) (Enabled)")
+  precondition(saved.pickerLabel(cool,for:selected,draft:off) == "🟠 Frost (Cool Plate) (Pending)")
   precondition(saved.previewing(off,for:selected).supports(models[0],cool))
   let disable = try Plan(saved,models:selected,batch:[cool:["Matte":Pair(21,20)]],slots:off,factory:factory)
   try vault.apply(disable,to:saved,idle:{true})
   let hidden = try Catalog(base)
   try disable.verifySaved(in:hidden)
-  precondition(hidden.pickerLabel(cool,for:selected,draft:nil) == "Frost (Cool Plate) (Disabled)")
+  precondition(hidden.pickerLabel(cool,for:selected,draft:nil) == "⚪ Frost (Cool Plate) (Disabled)")
   precondition(!hidden.supports(models[0],cool) && hidden.profiles["Matte"]?.temperatures(cool) == Pair(21,20))
   try vault.undo(vault.snapshots(for:c.root)[0].1,in:hidden,idle:{true})
   let visible = try Catalog(base)

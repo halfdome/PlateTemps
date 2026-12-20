@@ -25,7 +25,7 @@ Both tabs share one draft. Leave Bambu Studio open while editing and reviewing. 
 
 Each batch creates one recovery backup containing all changed printer and filament files. **Back up now** remains an optional snapshot of what is already on disk. It does not apply your draft.
 
-In the **Plate** menu, **Disabled** means the plate is hidden in Studio. **Enabled** means it is visible. **Pending** marks an unsaved visibility change. The hint below the menu explains whether applying will show or hide the plate. For multiple printers, **Enabled on 1/3** means only one of the three selected printers has this plate enabled.
+In the **Plate** menu and the **Visibility** column, ⚪ **Disabled** means the plate is hidden in Studio. 🟢 **Enabled** means it is visible. 🟠 **Pending** appears only when the switch differs from the saved state. Switching back clears Pending. Changing a name or description alone keeps the saved visibility and still appears in review. The hint below the menu explains whether applying will show or hide the plate. For multiple printers, 🔵 **Enabled on 1/3** means only one of the three selected printers has this plate enabled.
 
 **Disabling a plate** leaves it editable until you apply. Stored temperatures stay in the profile. If you undo a new activation while temperatures are pending, re-enable it or discard those temperature edits before saving. **Reset to current** in Virtual plates discards plate changes only. **Discard temperatures** clears temperature edits across all plates. Finish the draft before switching printers or profile folders.
 

@@ -399,7 +399,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.7.2 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.7.3 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -616,7 +616,7 @@ struct Editor: View {
         Label(slot.enabled ? "Pending enable. You can edit temperatures now. Apply to show this plate in Studio." :
               "Pending disable. You can still edit temperatures. Apply to hide this plate in Studio.",
               systemImage:slot.enabled ? "eye" : "eye.slash")
-          .font(.body.weight(.medium)).foregroundStyle(slot.enabled ? mint : warning)
+          .font(.body.weight(.medium)).foregroundStyle(warning)
       }
       let skipped=selected.filter{!c.supports($0,plate)}
       if !skipped.isEmpty {
@@ -1287,8 +1287,9 @@ private struct VirtualPlates: View {
   @Binding var slots: [VirtualSlot]
   let next: (Plate?) -> Void
   private var enabled: Int { slots.filter(\.enabled).count }
-  private func pendingDisable(_ slot: VirtualSlot) -> Bool {
-    !slot.enabled && original.contains { $0.id == slot.id && $0.enabled }
+  private func visibility(_ slot:VirtualSlot) -> PlateVisibility {
+    let saved = original.first { $0.id == slot.id }?.enabled ?? slot.enabled
+    return PlateVisibility(saved:saved, proposed:slot.enabled)
   }
 
   var body: some View {
@@ -1316,7 +1317,7 @@ private struct VirtualPlates: View {
               .background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
             VStack(spacing:0) {
               HStack {
-                Text("Enabled").frame(width:78,alignment:.leading)
+                Text("Visibility").frame(width:92,alignment:.leading)
                 Text("Bambu Studio plate").frame(maxWidth:.infinity,alignment:.leading)
                 Text("Customized Name").frame(maxWidth:.infinity,alignment:.leading)
                 Text("Description").frame(maxWidth:.infinity,alignment:.leading)
@@ -1326,8 +1327,12 @@ private struct VirtualPlates: View {
               ForEach($slots) { $slot in
                 Divider()
                 HStack {
-                  Toggle(slot.plate.name,isOn:$slot.enabled).labelsHidden().toggleStyle(.switch)
-                    .tint(mint).frame(width:78,alignment:.leading)
+                  let status = visibility(slot)
+                  VStack(alignment:.leading,spacing:4) {
+                    Toggle(slot.plate.name,isOn:$slot.enabled).labelsHidden().toggleStyle(.switch)
+                      .tint(mint).accessibilityLabel(slot.plate.name + ", " + status.title)
+                    Text(status.marker + " " + status.title).font(.callout.weight(.medium))
+                  }.frame(width:92,alignment:.leading)
                   Text(slot.plate.name).fontWeight(.medium).frame(maxWidth:.infinity,alignment:.leading)
                   TextField("PlateTemps only",text:$slot.alias).textFieldStyle(.roundedBorder)
                     .help("Only PlateTemps shows this name. In Bambu Studio, choose " + slot.plate.name + ".")
@@ -1338,13 +1343,11 @@ private struct VirtualPlates: View {
                     .accessibilityLabel("Description for " + slot.plate.name).frame(maxWidth:.infinity)
                   VStack(spacing:4) {
                     Button("Set temps →") { next(slot.plate) }
-                      .disabled(!slot.enabled && !pendingDisable(slot))
-                    if pendingDisable(slot) {
-                      Text("Pending disable").font(.caption.bold()).foregroundStyle(warning)
-                    } else if !slot.enabled {
+                      .disabled(status == .disabled)
+                    if status == .pending {
+                      Text(slot.enabled ? "Will enable" : "Will disable").font(.caption.bold()).foregroundStyle(warning)
+                    } else if status == .disabled {
                       Text("Enable plate first").font(.caption).foregroundStyle(.secondary)
-                    } else if !original.contains(slot) {
-                      Text("Pending changes").font(.caption).foregroundStyle(warning)
                     }
                   }.frame(width:116)
                 }.padding(.horizontal,14).padding(.vertical,13)

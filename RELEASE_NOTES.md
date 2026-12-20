@@ -1,3 +1,7 @@
+# PlateTemps 0.7.3 · macOS preview
+
+The virtual plate table and temperature picker now use the same color markers and labels for visibility. Only a switch that differs from its saved position shows **Pending**. Editing a name or description leaves visibility unchanged, and those edits still appear in review.
+
 # PlateTemps 0.7.2 · macOS preview
 
 The temperature menu now shows **(Pending)**, **(Enabled)** or **(Disabled)** after each plate name. A message under the picker explains when visibility changes take effect. For mixed selections, the menu shows how many selected printers have the plate enabled.

@@ -415,19 +415,48 @@ extension Catalog {
   }
 }
 
+enum PlateVisibility: Equatable {
+  case enabled, disabled, pending, mixed(Int,Int)
+
+  init(saved:Bool, proposed:Bool) {
+    self = saved != proposed ? .pending : (saved ? .enabled : .disabled)
+  }
+
+  var title:String {
+    switch self {
+    case .enabled: return "Enabled"
+    case .disabled: return "Disabled"
+    case .pending: return "Pending"
+    case let .mixed(count,total): return "Enabled on \(count)/\(total)"
+    }
+  }
+
+  // Native popup menus can strip SwiftUI foreground styles. Keep the text too.
+  var marker:String {
+    switch self {
+    case .enabled: return "🟢"
+    case .disabled: return "⚪"
+    case .pending: return "🟠"
+    case .mixed: return "🔵"
+    }
+  }
+}
+
 extension Catalog {
-  // Draft visibility differs from temperature eligibility until Apply.
+  func visibility(_ plate:Plate, for models:Set<String>, draft:[VirtualSlot]?) -> PlateVisibility? {
+    guard !models.isEmpty else { return nil }
+    let count = models.filter { supports($0,plate) }.count
+    if models.count == 1, let slot = draft?.first(where: { $0.plate == plate }) {
+      return PlateVisibility(saved:count == 1, proposed:slot.enabled)
+    }
+    if count == 0 { return .disabled }
+    return count == models.count ? .enabled : .mixed(count,models.count)
+  }
+
   func pickerLabel(_ plate:Plate, for models:Set<String>, draft:[VirtualSlot]?) -> String {
     let name = previewing(draft,for:models).plateLabel(plate,for:models)
-    guard !models.isEmpty else { return name }
-    let enabled = models.filter { supports($0,plate) }.count
-    if models.count == 1, let slot = draft?.first(where: { $0.plate == plate }),
-       slot.enabled != (enabled == 1) {
-      return name + " (Pending)"
-    }
-    if enabled == 0 { return name + " (Disabled)" }
-    if enabled < models.count { return name + " (Enabled on \(enabled)/\(models.count))" }
-    return name + " (Enabled)"
+    guard let status = visibility(plate,for:models,draft:draft) else { return name }
+    return status.marker + " " + name + " (" + status.title + ")"
   }
 
   func plateLabel(_ p: Plate, for models: Set<String>) -> String {
