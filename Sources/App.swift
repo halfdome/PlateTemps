@@ -166,7 +166,7 @@ struct Editor: View {
         if let c = catalog {
           if temperatures {
             if stagedSlots != nil {
-              returnNotice("Apply or reset your virtual plate changes first.",toTemps:false)
+              returnNotice("Return to Virtual plates and choose Back up and apply to save, or Reset to current to discard.",toTemps:false)
             }
             Group {
               if detail.isEmpty {panel(c)} else {detailPanel}
@@ -378,7 +378,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.6.2 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.3 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -978,7 +978,7 @@ struct Editor: View {
               Label("Quit Bambu Studio (⌘Q) to enable saving.",systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
           } else if !message.isEmpty {Text(message).fontWeight(.medium)}
-          Text(invalid>0 ? "\(invalid) invalid rows. Enter 1–120 °C." : "Review and save writes all pending edits. Back up now only copies installed files.").font(.caption).foregroundStyle(invalid>0 ? Color.red : Color.secondary)
+          Text(invalid>0 ? "\(invalid) invalid rows. Enter 1–120 °C." : "Choose Review and save…, confirm the affected printers, then click Back up and save.").font(.caption).foregroundStyle(invalid>0 ? Color.red : Color.secondary)
         }
         Spacer()
         Button("Discard edits") {discardEdits()} .disabled(drafts.isEmpty)
@@ -1182,10 +1182,14 @@ private struct QuickStart: View {
 
   var body: some View {
     VStack(alignment:.leading,spacing:10) {
-      Text("Getting started").font(.title3.bold())
+      HStack {
+        Text("Getting started").font(.title3.bold())
+        Spacer()
+        Text("Using an existing plate? Start at step 2.").foregroundStyle(.secondary)
+      }
       HStack(spacing:12) {
-        step("1","Enable a virtual plate","Choose a printer, turn on a hidden plate and optionally add a name and description. Quit Studio, then click Back up and apply.",false)
-        step("2","Set filament temperatures","Choose a plate and edit initial and other layers by filament. Review and save, then reopen Studio. For an existing plate, start here.",true)
+        step("1","Enable and save the plate","Select a printer and turn on a plate. Add a name or description if you like. Quit Bambu Studio (⌘Q), then click Back up and apply. Temperature settings opens automatically.",false)
+        step("2","Edit and save temperatures","Check the printer and plate. Edit Initial and Other for each filament. With Studio closed, click Review and save…, check the confirmation box, then click Back up and save.",true)
       }.fixedSize(horizontal:false,vertical:true)
     }.padding(.horizontal,20).padding(.vertical,12)
   }
@@ -1238,8 +1242,15 @@ private struct VirtualPlates: View {
                   TextField("Optional description", text:$slot.description, axis:.vertical)
                     .lineLimit(1...3).textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Description for " + slot.plate.name).frame(maxWidth:.infinity)
-                  Button("Set temps →") { next(slot.plate) }.frame(width:116)
-                    .disabled(!slot.enabled || slots != original)
+                  VStack(spacing:4) {
+                    Button("Set temps →") { next(slot.plate) }
+                      .disabled(!slot.enabled || slots != original)
+                    if !slot.enabled {
+                      Text("Enable plate first").font(.caption).foregroundStyle(.secondary)
+                    } else if slots != original {
+                      Text("Apply changes first").font(.caption).foregroundStyle(.orange)
+                    }
+                  }.frame(width:116)
                 }.padding(.horizontal,14).padding(.vertical,13)
               }
             }.background(Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:10))
@@ -1254,7 +1265,18 @@ private struct VirtualPlates: View {
       }
       Divider()
       VStack(alignment:.leading,spacing:10) {
-        if running { Label("Quit Bambu Studio to enable saving.",systemImage:"info.circle").foregroundStyle(.orange) }
+        if slots != original {
+          Label("Set temps is locked until you apply all plate changes, including names and descriptions.",systemImage:"info.circle")
+            .fontWeight(.medium).fixedSize(horizontal:false,vertical:true)
+          Text(running
+            ? "Quit Bambu Studio (⌘Q), then click Back up and apply below. Back up now only makes a copy."
+            : "Click Back up and apply below to save and open Temperature settings, or Reset to current to discard.")
+            .foregroundStyle(running ? Color.orange : Color.secondary).fixedSize(horizontal:false,vertical:true)
+        } else if enabled > 0 {
+          Text("Click Set temps beside an enabled plate to open its filament settings.").foregroundStyle(.secondary)
+        } else if !slots.isEmpty {
+          Text("Turn on a plate to get started. Entering a name alone won’t enable it.").foregroundStyle(.secondary)
+        }
         if !error.isEmpty { Text(error).foregroundStyle(.red) }
         HStack {
           Button("Reset to current") { slots = original; error = "" }.disabled(slots == original)

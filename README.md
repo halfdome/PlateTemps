@@ -15,12 +15,23 @@ The left sidebar shows the Bambu Studio app version, the app path used for defau
 
 ## Getting started
 
-PlateTemps opens on **Virtual plates** with a two-step guide. Hide it for more room or use **Guide** to bring it back.
+**Already using an official plate?** Start at step 2. For a saved virtual plate, click **Set temps →** on its row to go directly to that plate.
 
-1. Choose a printer. Enable a hidden plate, add an optional name and quit Studio before choosing **Back up and apply**. The app opens **Temperature settings** with the first newly enabled plate selected. For an already enabled virtual plate, choose **Set temps →** on its row.
-2. In **Temperature settings**, adjust initial and other layer temperatures, review affected presets, and save. Reopen Studio and check your sliced values. For an existing official plate, go straight to this tab.
+### 1. Enable and save a virtual plate
 
-Switching tabs keeps unsaved edits. Finish or reset them before editing in the other tab.
+- Open **Virtual plates** and choose one printer in the sidebar.
+- Turn on **Enabled** beside the Bambu plate you want to reuse. Naming a plate alone leaves it disabled. **Customized Name** and **Description** are optional. Studio will still use the Bambu name.
+- Quit Bambu Studio with **⌘Q**. Click **Back up and apply** at the bottom right. This saves the plate settings and opens **Temperature settings**. If you enabled several plates, check which one is selected.
+
+**Why is Set temps disabled?** If the row says **Enable plate first**, turn its switch on. If it says **Apply changes first**, the printer has unsaved changes. This includes edits to a name or description on any row. Choose **Back up and apply** to keep the edits or **Reset to current** to discard them. The toolbar’s **Back up now** only copies saved files.
+
+### 2. Edit and save temperatures
+
+- Check the printer and plate in **Temperature settings**. Enter first-layer temperatures under **Initial** and subsequent layers under **Other**.
+- With Studio closed, click **Review and save…**. Review all affected printers, check the confirmation box and click **Back up and save**.
+- Wait for **Saved and verified**, then reopen Studio. Check the original Bambu plate name and the sliced temperatures before printing.
+
+Switching tabs preserves drafts. Use **Guide** to reopen the instructions.
 
 ## Edit several temperatures at once
 
