@@ -115,6 +115,22 @@ let live=try Catalog(base)
 precondition(live.slots(models[0],factory:factory)==slots)
 precondition(live.slots(models[1],factory:factory).first?.enabled==false)
 rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})}
+var pendingOff = slots
+pendingOff[0].enabled = false
+let beforeApply = try Catalog(base)
+precondition(beforeApply.slots(models[0],factory:factory) == slots)
+rejects { try vault.saveSlots(pendingOff,model:models[0],in:live,factory:factory,idle:{false}) }
+let blockedOff = try Catalog(base)
+precondition(blockedOff.files == live.files)
+try vault.saveSlots(pendingOff,model:models[0],in:live,factory:factory,idle:{true})
+let appliedOff = try Catalog(base)
+precondition(appliedOff.slots(models[0],factory:factory) == pendingOff)
+precondition(!appliedOff.supports(models[0],slots[0].plate))
+let offBackup = try vault.snapshots(for:live.root)[0].1
+try vault.undo(offBackup,in:appliedOff,idle:{true})
+let undoOff = try Catalog(base)
+precondition(undoOff.files == live.files)
+print("PASS • stage disable, block while running, apply and restore")
 var noNotes = slots
 noNotes[0].description = ""
 try vault.saveSlots(noNotes,model:models[0],in:live,factory:factory,idle:{true})

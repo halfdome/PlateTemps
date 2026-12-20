@@ -23,6 +23,8 @@ The left sidebar shows the Bambu Studio app version, the app path used for defau
 - Turn on **Enabled** beside the Bambu plate you want to reuse. Naming a plate alone leaves it disabled. **Customized Name** and **Description** are optional. Studio will still use the Bambu name.
 - Quit Bambu Studio with **⌘Q**. Click **Back up and apply** at the bottom right. This saves the plate settings and opens **Temperature settings**. If you enabled several plates, check which one is selected.
 
+**To disable a virtual plate**, switch it off. **Pending disable** means it is still enabled in Studio. The counters reflect saved settings. Quit Studio and click **Back up and apply** to disable it, or **Reset to current** to cancel. Disabling alone keeps names, descriptions and temperatures.
+
 **Why is Set temps disabled?** If the row says **Enable plate first**, turn its switch on. If it says **Apply changes first**, the printer has unsaved changes. This includes edits to a name or description on any row. Choose **Back up and apply** to keep the edits or **Reset to current** to discard them. The toolbar’s **Back up now** only copies saved files.
 
 ### 2. Edit and save temperatures

@@ -1,8 +1,10 @@
-# PlateTemps 0.6.5 · macOS preview
+# PlateTemps 0.6.6 · macOS preview
 
 Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
 
 Each virtual plate now has **Customized Name** and **Description** fields. Multiline notes are included in backups.
+
+Virtual plate switches show pending changes. Counts reflect the saved profile until **Back up and apply** completes.
 
 ## Filament order
 

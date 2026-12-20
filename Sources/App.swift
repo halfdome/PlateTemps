@@ -385,7 +385,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.6.5 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.6 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -464,11 +464,12 @@ struct Editor: View {
         save:{ changed in
           try vault.saveSlots(changed,model:model,in:c,factory:f,idle:studioClosed)
           let enabled = changed.filter(\.enabled)
-          if let target = enabled.first(where:{!original.contains($0)}) ?? enabled.first {
+          let target = enabled.first(where:{!original.contains($0)})
+          if let target {
             plate = target.plate
-          } else if changed.contains(where:{$0.plate == plate}) { plate = Plate.choices[0] }
+          } else if changed.contains(where:{$0.plate == plate && !$0.enabled}) { plate = Plate.choices[0] }
           stagedSlots = nil
-          temperatures = true
+          temperatures = target != nil
           reload("Virtual plates saved for " + short(model) + ". Backup verified.")
         }).id(model).disabled(editingTemps)
     } else {
@@ -1214,7 +1215,13 @@ private struct VirtualPlates: View {
   let next: (Plate?) -> Void
   let save: ([VirtualSlot]) throws -> Void
   @State private var error = ""
-  private var enabled: Int { slots.filter(\.enabled).count }
+  private var enabled: Int { original.filter(\.enabled).count }
+  private var disabling: Bool {
+    slots.contains(where: pendingDisable)
+  }
+  private func pendingDisable(_ slot: VirtualSlot) -> Bool {
+    !slot.enabled && original.contains { $0.id == slot.id && $0.enabled }
+  }
 
   var body: some View {
     VStack(spacing:0) {
@@ -1256,7 +1263,9 @@ private struct VirtualPlates: View {
                   VStack(spacing:4) {
                     Button("Set temps →") { next(slot.plate) }
                       .disabled(!slot.enabled || slots != original)
-                    if !slot.enabled {
+                    if pendingDisable(slot) {
+                      Text("Pending disable").font(.caption.bold()).foregroundStyle(.orange)
+                    } else if !slot.enabled {
                       Text("Enable plate first").font(.caption).foregroundStyle(.secondary)
                     } else if slots != original {
                       Text("Apply changes first").font(.caption).foregroundStyle(.orange)
@@ -1268,7 +1277,7 @@ private struct VirtualPlates: View {
               .clipShape(RoundedRectangle(cornerRadius:10))
               .overlay(RoundedRectangle(cornerRadius:10).stroke(Color.secondary.opacity(0.18)))
           }
-          Text("Disabling a plate keeps its temperature edits. Reset to factory disables all virtual plates for this printer and clears their names and descriptions when applied.")
+          Text("Switches only stage changes. Click Back up and apply to enable or disable plates. Reset to factory also clears names and descriptions when applied.")
             .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
           Label("Experimental. Check plate compatibility and sliced temperatures before printing.",systemImage:"exclamationmark.triangle")
             .foregroundStyle(.orange)
@@ -1277,11 +1286,13 @@ private struct VirtualPlates: View {
       Divider()
       VStack(alignment:.leading,spacing:10) {
         if slots != original {
-          Label("Set temps is locked until you apply all plate changes, including names and descriptions.",systemImage:"info.circle")
+          Label(disabling ? "Plates marked Pending disable are still enabled. Click Back up and apply to disable them."
+                : "Set temps is locked until you apply all plate changes, including names and descriptions.",systemImage:"info.circle")
             .fontWeight(.medium).fixedSize(horizontal:false,vertical:true)
           Text(running
             ? "Quit Bambu Studio (⌘Q), then click Back up and apply below. Back up now only makes a copy."
-            : "Click Back up and apply below to save and open Temperature settings, or Reset to current to discard.")
+            : (disabling ? "Reset to current cancels all pending changes. Disabling a plate keeps its temperatures."
+                         : "Click Back up and apply below to save and open Temperature settings, or Reset to current to discard."))
             .foregroundStyle(running ? Color.orange : Color.secondary).fixedSize(horizontal:false,vertical:true)
         } else if enabled > 0 {
           Text("Click Set temps beside an enabled plate to open its filament settings.").foregroundStyle(.secondary)
