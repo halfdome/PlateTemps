@@ -1,3 +1,7 @@
+# PlateTemps 0.7.4 · macOS preview
+
+Temperature settings now explains why a disabled plate has no presets and offers **Open Virtual plates**. Enabled plates without eligible presets have a separate message.
+
 # PlateTemps 0.7.3 · macOS preview
 
 The virtual plate table and temperature picker now use the same color markers and labels for visibility. Only a switch that differs from its saved position shows **Pending**. Editing a name or description leaves visibility unchanged, and those edits still appear in review.

@@ -399,7 +399,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.7.3 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.7.4 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -619,8 +619,8 @@ struct Editor: View {
           .font(.body.weight(.medium)).foregroundStyle(warning)
       }
       let skipped=selected.filter{!c.supports($0,plate)}
-      if !skipped.isEmpty {
-        Label("Disabled on "+skipped.sorted().map(short).joined(separator:", ")+". "+(selected.count == 1 ? "Open Virtual plates to enable it." : "These printers are skipped."),systemImage:"eye.slash").foregroundStyle(warning)
+      if !skipped.isEmpty && skipped.count < selected.count {
+        Label("Disabled on "+skipped.sorted().map(short).joined(separator:", ")+". These printers are skipped.",systemImage:"eye.slash").foregroundStyle(warning)
       }
       if let f=factory {
         Text("°C   ·   Initial = first layer   /   Other = remaining layers       •       Bambu defaults "+f.catalog.version+"    /    Installed "+c.version+"").font(.callout).foregroundStyle(.secondary)
@@ -993,10 +993,27 @@ struct Editor: View {
       filters(c,types)
       if rows.isEmpty {
         Spacer()
-        Image(systemName:selected.isEmpty ? "arrow.left.circle" : "square.stack.3d.up").font(.system(size:38)).foregroundStyle(mint)
-        Text(selected.isEmpty ? "Select one or more printers on the left" : "No eligible presets for this plate").font(.title2.bold())
-        Text(selected.isEmpty ? "Then choose a plate above to see its filament temperatures." : "Try another plate or check which plates are enabled for this printer.")
-        if selected.count == 1 { Button("View virtual plates") { temperatures = false } }
+        if selected.isEmpty {
+          Image(systemName:"arrow.left.circle").font(.system(size:38)).foregroundStyle(mint)
+          Text("Select one or more printers on the left").font(.title2.bold())
+          Text("Then choose a plate above to see its filament temperatures.")
+        } else if c.visibility(plate,for:selected,draft:nil) == .disabled {
+          Image(systemName:"eye.slash").font(.system(size:38)).foregroundStyle(mint)
+          Text("This plate is disabled").font(.title2.bold())
+          Text("No presets are available. Enable this plate in Virtual plates first.")
+          if selected.count > 1 {
+            Text(editing ? "Finish your current edits, then select one printer at a time." : "Select one printer at a time to enable this plate.")
+              .foregroundStyle(.secondary)
+          }
+          if selected.count == 1 || !editing {
+            Button("Open Virtual plates") { temperatures = false }.controlSize(.large)
+              .buttonStyle(.borderedProminent).tint(actionColor)
+          }
+        } else {
+          Image(systemName:"square.stack.3d.up").font(.system(size:38)).foregroundStyle(mint)
+          Text("No eligible presets for this plate").font(.title2.bold())
+          Text("Try another plate or printer to see available filament presets.")
+        }
         Spacer()
       } else {
         selectionBar(shown)
@@ -1237,7 +1254,7 @@ private struct QuickStart: View {
       if selection > 1 { return editing ? "Return to Temperature settings to finish this batch before choosing a different printer." : "Select just one printer to manage its virtual plates." }
       return editing ? "Use Set temps → to edit a plate now, or review your changes below. Both tabs share this draft." : "Turn on a hidden plate and click Set temps →. You can add a name or description at any time."
     }
-    if !available { return "Choose a plate with eligible presets or enable a hidden plate in Virtual plates." }
+    if !available { return "Choose an enabled plate to see its available filament presets." }
     return editing ? "Keep editing across plates, or choose Review changes… below. Quit Studio only when ready to apply." : "Enter temperatures directly in Initial and Other, or select rows and use Fill selected."
   }
 
