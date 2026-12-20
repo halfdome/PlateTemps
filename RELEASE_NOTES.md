@@ -1,3 +1,7 @@
+# PlateTemps 0.8.3 · macOS preview
+
+The 3D Effect Plate notice now has one **OK** button and a **Don’t show this again** checkbox. Open **Guide** to bring the notice back.
+
 # PlateTemps 0.8.2 · macOS preview
 
 The 3D Effect Plate notice now explicitly confirms that the slicer applies both layer temperatures even though Filament settings hides them.

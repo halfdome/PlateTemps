@@ -106,6 +106,7 @@ struct Editor: View {
   @State private var selected = Set<String>()
 
   @State private var temperatures = false
+  @AppStorage("hideEffectPlateNotice") private var hideEffectNotice = false
   @State private var guide = false
   @State private var showBulk = false
   @State private var profileInfo = false
@@ -256,6 +257,10 @@ struct Editor: View {
             Divider()
             Text("Initial is the first layer. Other covers all remaining layers. Select rows and open Bulk edit to fill several at once.")
             Text("Only system presets are edited. Support, CF, GF and unsupported combinations are excluded.").foregroundStyle(.secondary)
+            Divider()
+            Toggle("Show notice when enabling 3D Effect Plate", isOn:Binding(
+              get:{ !hideEffectNotice }, set:{ hideEffectNotice = !$0 }
+            )).toggleStyle(.checkbox)
           }.fixedSize(horizontal:false,vertical:true).padding(20).frame(width:405)
         }
       Divider().frame(height:18)
@@ -425,7 +430,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(actionColor, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.8.2 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.8.3 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -1361,7 +1366,20 @@ private struct QuickStart: View {
 }
 
 private struct VirtualPlates: View {
-  @State private var effectNotice: Plate?
+  @AppStorage("hideEffectPlateNotice") private var hideEffectNotice = false
+
+  private func showEffectNotice() {
+    guard !hideEffectNotice else { return }
+    let alert = NSAlert()
+    alert.messageText = "3D Effect Plate temperatures"
+    alert.informativeText = "Bambu Studio doesn’t show 3D Effect Plate temperatures in Filament settings. Its slicer still correctly applies the bed temperatures you set in PlateTemps for the first layer and all remaining layers.\n\nApply your changes in PlateTemps, then select 3D Effect Plate in Bambu Studio’s Prepare tab before slicing."
+    alert.addButton(withTitle:"OK")
+    alert.showsSuppressionButton = true
+    alert.suppressionButton?.title = "Don’t show this again"
+    alert.runModal()
+    hideEffectNotice = alert.suppressionButton?.state == .on
+  }
+
   let model: String
   let original: [VirtualSlot]
   @Binding var slots: [VirtualSlot]
@@ -1414,7 +1432,7 @@ private struct VirtualPlates: View {
                         let surface = slot.plate
                         let explain = enabled && !slot.enabled && surface.id == "effect"
                         $slot.enabled.wrappedValue = enabled
-                        if explain { effectNotice = surface }
+                        if explain { DispatchQueue.main.async { showEffectNotice() } }
                       }
                     )).labelsHidden().toggleStyle(.switch)
                       .tint(mint).accessibilityLabel(slot.plate.name + ", " + status.title)
@@ -1464,15 +1482,6 @@ private struct VirtualPlates: View {
           }
         }.padding(26)
       }
-    }
-    .alert("3D Effect Plate temperatures", isPresented: Binding(
-      get: { effectNotice != nil },
-      set: { if !$0 { effectNotice = nil } }
-    ), presenting: effectNotice) { surface in
-      Button("Set temps") { next(surface) }
-      Button("Stay here", role: .cancel) {}
-    } message: { _ in
-      Text("Bambu Studio doesn’t show 3D Effect Plate temperatures in Filament settings. Its slicer still correctly applies the bed temperatures you set in PlateTemps for the first layer and all remaining layers.\n\nApply your changes in PlateTemps, then select 3D Effect Plate in Bambu Studio’s Prepare tab before slicing.")
     }
   }
 }
