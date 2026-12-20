@@ -425,7 +425,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(actionColor, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.8.0 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.8.1 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -1361,6 +1361,7 @@ private struct QuickStart: View {
 }
 
 private struct VirtualPlates: View {
+  @State private var effectNotice: Plate?
   let model: String
   let original: [VirtualSlot]
   @Binding var slots: [VirtualSlot]
@@ -1407,7 +1408,15 @@ private struct VirtualPlates: View {
                 HStack {
                   let status = visibility(slot)
                   VStack(alignment:.leading,spacing:4) {
-                    Toggle(slot.plate.name,isOn:$slot.enabled).labelsHidden().toggleStyle(.switch)
+                    Toggle(slot.plate.name,isOn:Binding(
+                      get: { slot.enabled },
+                      set: { enabled in
+                        let surface = slot.plate
+                        let explain = enabled && !slot.enabled && surface.id == "effect"
+                        $slot.enabled.wrappedValue = enabled
+                        if explain { effectNotice = surface }
+                      }
+                    )).labelsHidden().toggleStyle(.switch)
                       .tint(mint).accessibilityLabel(slot.plate.name + ", " + status.title)
                     HStack(spacing:5) {
                       Circle().fill(status == .pending ? warning : status == .enabled ? mint : Color.secondary).frame(width:7,height:7)
@@ -1455,6 +1464,15 @@ private struct VirtualPlates: View {
           }
         }.padding(26)
       }
+    }
+    .alert("3D Effect Plate temperatures", isPresented: Binding(
+      get: { effectNotice != nil },
+      set: { if !$0 { effectNotice = nil } }
+    ), presenting: effectNotice) { surface in
+      Button("Set temps") { next(surface) }
+      Button("Stay here", role: .cancel) {}
+    } message: { _ in
+      Text("Bambu Studio hides this plate in Filament settings. Edit its temperatures in PlateTemps. Studio uses them when slicing.\n\nWhen you’re ready, review and apply your changes. In Studio’s Prepare tab, select 3D Effect Plate.")
     }
   }
 }

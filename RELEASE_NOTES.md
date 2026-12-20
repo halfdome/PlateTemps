@@ -1,3 +1,7 @@
+# PlateTemps 0.8.1 · macOS preview
+
+Turning on **3D Effect Plate** explains why its temperatures are missing in Bambu Studio’s Filament settings. Choose **Set temps** to edit the plate directly or **Stay here** to continue without saving.
+
 # PlateTemps 0.8.0 · macOS preview
 
 The active tab has a subtle underline. Choose a printer to move from the welcome guide to the editor. Open **Guide** at any time for the next step.

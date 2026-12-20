@@ -77,6 +77,8 @@ You can browse **Backups** while editing. Close preset details and apply or disc
 
 ## Virtual plates
 
+When you turn on **3D Effect Plate**, choose **Set temps** in the pop-up to edit it immediately or **Stay here** to continue editing plates. Neither choice saves your changes. Bambu Studio 02.09.02.62 hides this row in Filament settings but uses its temperatures for slicing. After applying, select **3D Effect Plate** in Prepare.
+
 The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. Counts start with installed settings and update immediately as you toggle plates in the draft. Differences between catalog versions can affect the count.
 
 1. Enable a slot. Use **Customized Name** and **Description** for an optional name and notes specific to that printer and plate. **Customized Name appears only in PlateTemps.** If you name Cool Plate “My Cold Plate” on H3C, select **Cool Plate** in Bambu Studio.
