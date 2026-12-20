@@ -66,12 +66,12 @@ You can browse **Backups** while editing. Close preset details and apply or disc
 
 The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
 
-1. Enable a slot and optionally give it a name. For example, H3C can use Cool Plate as “My Cold Plate”.
-2. Quit Studio and click **Back up and apply**. The app writes only that model’s visibility list and `platetemps_aliases` mapping. Studio continues to display the original plate name.
+1. Enable a slot. Use **Customized Name** and **Description** for an optional name and notes specific to that printer and plate. For example, H3C can use Cool Plate as “My Cold Plate”.
+2. Quit Studio and click **Back up and apply**. The app writes only that model’s visibility list, `platetemps_aliases` and `platetemps_descriptions`. Studio continues to display the original plate name.
 3. Select the plate in the temperature editor. Bundled temperature values are reference values even for factory-hidden plates. Check shared presets before applying edits.
-4. **Reset to current** drops staged changes. **Reset to factory** stages disabling all virtual plates on this model and clearing their names. Apply to save. Existing temperature edits stay in place. Use **Backups** to restore a prior model file.
+4. **Reset to current** drops staged changes. **Reset to factory** stages disabling all virtual plates on this model and clearing their names and descriptions. Apply to save. Existing temperature edits stay in place. Use **Backups** to restore a prior model file.
 
-Experimental feature. Visibility in Studio does not establish physical compatibility, plate detection, firmware support or correct start G-code. A profile update may overwrite aliases or visibility.
+Experimental feature. Visibility in Studio does not establish physical compatibility, plate detection, firmware support or correct start G-code. A profile update may overwrite names, descriptions or visibility.
 
 ## Build and test
 

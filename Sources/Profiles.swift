@@ -85,6 +85,7 @@ struct Catalog {
   let version: String
   let models: [String]
   let machinePaths: [String: String]
+  let plateDescriptions: [String: [String: String]]
   let plateAliases: [String: [String: String]]
   let blocked: [String: Set<String>]
   let profiles: [String: Profile]
@@ -118,6 +119,7 @@ struct Catalog {
       !printers.isEmpty, !entries.isEmpty
     else { throw Problem("Unrecognized BBL.json catalog.") }
     var paths = [String: String]()
+    var descriptions = [String: [String: String]]()
     var aliases = [String: [String: String]]()
     var exclusions = [String: Set<String>]()
     for item in printers {
@@ -127,6 +129,10 @@ struct Catalog {
       let obj = try read("BBL/" + path)
       guard let name = obj["name"] as? String else { throw Problem("Missing model name.") }
       paths[name] = "BBL/" + path
+      if let value = obj["platetemps_descriptions"] {
+        guard let notes = value as? [String: String] else { throw Problem("Invalid plate descriptions in " + path) }
+        descriptions[name] = notes
+      }
       if let value = obj["platetemps_aliases"] {
         guard let names = value as? [String: String] else { throw Problem("Invalid aliases in " + path) }
         aliases[name] = names
@@ -183,6 +189,7 @@ struct Catalog {
     self.version = index["version"] as? String ?? "Unknown"
     self.models = modelNames.sorted()
     self.machinePaths = paths
+    self.plateDescriptions = descriptions
     self.plateAliases = aliases
     self.blocked = exclusions
     self.visible = result.values.filter(\.selectable).sorted { $0.id < $1.id }
@@ -379,6 +386,7 @@ struct VirtualSlot: Equatable, Identifiable {
   let plate: Plate
   var enabled: Bool
   var alias: String
+  var description: String = ""
   var id: String { plate.id }
 }
 
@@ -389,7 +397,8 @@ extension Catalog {
     let hidden = factory.catalog.hiddenNames(model)
     return Plate.choices.filter { hidden.contains($0.name) }.map { plate in
       VirtualSlot(plate: plate, enabled: supports(model, plate),
-                  alias: plateAliases[model]?[plate.name] ?? "")
+                  alias: plateAliases[model]?[plate.name] ?? "",
+                  description: plateDescriptions[model]?[plate.name] ?? "")
     }
   }
 }

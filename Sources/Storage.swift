@@ -102,7 +102,7 @@ struct Vault {
     var originals = [String: Data]()
     for (path, bytes) in edits {
       if current.machinePaths.values.contains(path) {
-        let keys: Set<String> = ["platetemps_aliases", "not_support_bed_type"]
+        let keys: Set<String> = ["platetemps_aliases", "platetemps_descriptions", "not_support_bed_type"]
         guard let raw = current.files[path],
           let old = try JSONSerialization.jsonObject(with: raw) as? JSON,
           let new = try JSONSerialization.jsonObject(with: bytes) as? JSON,
@@ -110,6 +110,7 @@ struct Vault {
           let before = old["not_support_bed_type"] as? String,
           let after = new["not_support_bed_type"] as? String,
           unknownExclusions(before) == unknownExclusions(after),
+          new["platetemps_descriptions"] == nil || new["platetemps_descriptions"] is [String:String],
           new["platetemps_aliases"] == nil || new["platetemps_aliases"] is [String:String]
         else { throw Problem("Unexpected printer profile change in " + path + ".") }
         originals[path] = raw
@@ -190,6 +191,7 @@ extension Vault {
           let source = factory.catalog.machinePaths[model],
           try Data(contentsOf: checkedPath(factory.catalog.root,source)) == factory.catalog.files[source]
     else { throw Problem("Printer defaults missing or changed. Reload before editing virtual plates.") }
+    var notes = catalog.plateDescriptions[model] ?? [:]
     var names = catalog.plateAliases[model] ?? [:]
     var hidden = excluded.components(separatedBy: ";").filter { !$0.isEmpty }
     var labels = Set<String>()
@@ -200,6 +202,8 @@ extension Vault {
             alias.isEmpty || labels.insert(alias.lowercased()).inserted else {
         throw Problem("Choose distinct names of up to 60 characters each.")
       }
+      let note = slot.description.trimmingCharacters(in: .whitespacesAndNewlines)
+      notes[key] = note.isEmpty ? nil : note
       names[key] = alias.isEmpty || alias == key ? nil : alias
       if slot.enabled {
         hidden.removeAll { $0 == key || (slot.id == "supertack" && $0 == "Supertack Plate") }
@@ -207,6 +211,8 @@ extension Vault {
         hidden.append(key)
       }
     }
+    if notes.isEmpty { obj.removeValue(forKey: "platetemps_descriptions") }
+    else { obj["platetemps_descriptions"] = notes }
     if names.isEmpty { obj.removeValue(forKey: "platetemps_aliases") }
     else { obj["platetemps_aliases"] = names }
     obj["not_support_bed_type"] = hidden.joined(separator: ";")

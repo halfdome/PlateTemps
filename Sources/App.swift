@@ -378,7 +378,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.6.1 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.2 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -1184,7 +1184,7 @@ private struct QuickStart: View {
     VStack(alignment:.leading,spacing:10) {
       Text("Getting started").font(.title3.bold())
       HStack(spacing:12) {
-        step("1","Enable a virtual plate","Choose a printer, turn on a hidden plate and give it an optional name. Quit Studio, then click Back up and apply.",false)
+        step("1","Enable a virtual plate","Choose a printer, turn on a hidden plate and optionally add a name and description. Quit Studio, then click Back up and apply.",false)
         step("2","Set filament temperatures","Choose a plate and edit initial and other layers by filament. Review and save, then reopen Studio. For an existing plate, start here.",true)
       }.fixedSize(horizontal:false,vertical:true)
     }.padding(.horizontal,20).padding(.vertical,12)
@@ -1222,7 +1222,8 @@ private struct VirtualPlates: View {
               HStack {
                 Text("Enabled").frame(width:78,alignment:.leading)
                 Text("Bambu Studio plate").frame(maxWidth:.infinity,alignment:.leading)
-                Text("Name in PlateTemps").frame(maxWidth:.infinity,alignment:.leading)
+                Text("Customized Name").frame(maxWidth:.infinity,alignment:.leading)
+                Text("Description").frame(maxWidth:.infinity,alignment:.leading)
                 Text("Temperatures").frame(width:116)
               }.font(.callout.bold()).foregroundStyle(.secondary).padding(14)
                 .background(Color.secondary.opacity(0.08))
@@ -1233,7 +1234,10 @@ private struct VirtualPlates: View {
                     .tint(mint).frame(width:78,alignment:.leading)
                   Text(slot.plate.name).fontWeight(.medium).frame(maxWidth:.infinity,alignment:.leading)
                   TextField("Optional name",text:$slot.alias).textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Alias for " + slot.plate.name).frame(maxWidth:.infinity)
+                    .accessibilityLabel("Customized Name for " + slot.plate.name).frame(maxWidth:.infinity)
+                  TextField("Optional description", text:$slot.description, axis:.vertical)
+                    .lineLimit(1...3).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Description for " + slot.plate.name).frame(maxWidth:.infinity)
                   Button("Set temps →") { next(slot.plate) }.frame(width:116)
                     .disabled(!slot.enabled || slots != original)
                 }.padding(.horizontal,14).padding(.vertical,13)
@@ -1242,7 +1246,7 @@ private struct VirtualPlates: View {
               .clipShape(RoundedRectangle(cornerRadius:10))
               .overlay(RoundedRectangle(cornerRadius:10).stroke(Color.secondary.opacity(0.18)))
           }
-          Text("Disabling a plate keeps its temperature edits. Reset to factory disables all virtual plates for this printer and clears their names when applied.")
+          Text("Disabling a plate keeps its temperature edits. Reset to factory disables all virtual plates for this printer and clears their names and descriptions when applied.")
             .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
           Label("Experimental. Check plate compatibility and sliced temperatures before printing.",systemImage:"exclamationmark.triangle")
             .foregroundStyle(.orange)

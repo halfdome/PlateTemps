@@ -107,6 +107,7 @@ var slots=c.slots(models[0],factory:factory)
 precondition(slots.count == 1 && !slots[0].enabled)
 slots[0].enabled=true
 slots[0].alias="Frost"
+slots[0].description="PLA · 25°C\nSmooth side"
 rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{false})}
 rejects {try vault.saveSlots(slots+[VirtualSlot(plate:plate,enabled:true,alias:"")],model:models[0],in:c,factory:factory,idle:{true})}
 try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})
@@ -114,7 +115,18 @@ let live=try Catalog(base)
 precondition(live.slots(models[0],factory:factory)==slots)
 precondition(live.slots(models[1],factory:factory).first?.enabled==false)
 rejects {try vault.saveSlots(slots,model:models[0],in:c,factory:factory,idle:{true})}
-try vault.undo(manual,in:live,idle:{true})
+var noNotes = slots
+noNotes[0].description = ""
+try vault.saveSlots(noNotes,model:models[0],in:live,factory:factory,idle:{true})
+let clearedNotes = try Catalog(base)
+precondition(clearedNotes.slots(models[0],factory:factory)==noNotes)
+precondition(clearedNotes.plateDescriptions[models[0]] == nil)
+let noteBackup = try vault.snapshots(for:live.root)[0].1
+try vault.undo(noteBackup,in:clearedNotes,idle:{true})
+let restoredNotes = try Catalog(base)
+precondition(restoredNotes.files == live.files)
+print("PASS • multiline description, clear without renaming, exact undo")
+try vault.undo(manual,in:restoredNotes,idle:{true})
 let afterManual=try Catalog(base)
 precondition(afterManual.files==c.files)
 print("PASS • printer isolation, unsupported slot rejection, stale and running guards, manual undo")
@@ -252,7 +264,7 @@ if CommandLine.arguments.contains("--installed") {
     let original = initial.slots(m,factory:source)
     print(m, original.filter(\.enabled).count, "enabled of", original.count)
     guard !original.isEmpty else { continue }
-    let slots = original.map { VirtualSlot(plate:$0.plate,enabled:true,alias:"Test " + $0.id) }
+    let slots = original.map { VirtualSlot(plate:$0.plate,enabled:true,alias:"Test " + $0.id,description:m + " · " + $0.id) }
     try vault.saveSlots(slots,model:m,in:initial,factory:source,idle:{true})
     let check = try Catalog(folder)
     precondition(check.slots(m,factory:source) == slots)
