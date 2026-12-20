@@ -292,6 +292,11 @@ do {
   usage.record(["PC","PC","PC","ABS"])
   usage.record(["PC","ASA"])
   precondition(usage.counts["PC"] == 2)
+  let frequentSupport = FilamentOrder(counts: ["BVOH": 99, "PC": 1])
+  precondition(["BVOH","TPU","PVA","PC","PLA","PETG"].sorted(by:frequentSupport.precedes)
+    == ["PLA","PETG","TPU","PC","PVA","BVOH"])
+  precondition(!frequentSupport.precedes("BVOH","BVOH"))
+  precondition(["BVOH","PVA"].sorted(by:usage.precedes) == ["PVA","BVOH"])
   let suite = "PlateTempsTests-" + UUID().uuidString
   let settings = UserDefaults(suiteName:suite)!
   defer { settings.removePersistentDomain(forName:suite) }

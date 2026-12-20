@@ -385,7 +385,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.6.4 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.6.5 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -940,7 +940,7 @@ struct Editor: View {
       HStack(spacing:8) {
         selectAllHeader
         Text(grouped ? "Filament type" : "Filament preset").frame(maxWidth:.infinity,alignment:.leading)
-          .help("PLA, PETG and TPU first, then most frequently saved types. Ties are alphabetical.")
+          .help("PLA, PETG and TPU first, then most frequently saved types. Ties are alphabetical. BVOH is always last.")
         if !grouped {Text("Type").frame(width:65)}
         Text("Bambu default").frame(width:102)
         Text("Current").frame(width:98)

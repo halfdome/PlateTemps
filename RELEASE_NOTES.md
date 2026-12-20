@@ -1,4 +1,4 @@
-# PlateTemps 0.6.4 · macOS preview
+# PlateTemps 0.6.5 · macOS preview
 
 Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
 
@@ -6,7 +6,7 @@ Each virtual plate now has **Customized Name** and **Description** fields. Multi
 
 ## Filament order
 
-PLA, PETG and TPU appear first. Other types follow by frequency of saved edits, then alphabetically.
+PLA, PETG and TPU appear first. BVOH stays last. Other types follow by frequency of saved edits, then alphabetically.
 
 ## Guided setup
 

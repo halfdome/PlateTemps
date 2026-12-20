@@ -35,7 +35,7 @@ Switching tabs preserves drafts. Use **Guide** to reopen the instructions.
 
 ## Filament order
 
-Temperature settings puts PLA, PETG and TPU first whenever available. The remaining types are ordered by how often you save temperature edits in PlateTemps, with alphabetical ties. Each verified save counts once per directly edited type, even across multiple plates and nozzles. Counts start in 0.6.4 and stay local to each profile folder. Restores, automatic inherited changes and canceled drafts do not count.
+Temperature settings puts PLA, PETG and TPU first whenever available. BVOH always appears last. The remaining types are ordered by how often you save temperature edits in PlateTemps, with alphabetical ties. Each verified save counts once per directly edited type, even across multiple plates and nozzles. Counts start in 0.6.4 and stay local to each profile folder. Restores, automatic inherited changes and canceled drafts do not count.
 
 ## Edit several temperatures at once
 

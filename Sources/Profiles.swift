@@ -415,6 +415,7 @@ struct FilamentOrder {
   }
 
   func precedes(_ a: String, _ b: String) -> Bool {
+    if a == "BVOH" || b == "BVOH" { return a != "BVOH" }
     let left = Self.priority.firstIndex(of:a) ?? Self.priority.count
     let right = Self.priority.firstIndex(of:b) ?? Self.priority.count
     if left != right { return left < right }
