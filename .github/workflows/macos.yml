@@ -28,7 +28,8 @@ jobs:
           mkdir -p build/check dist
           ditto -xk build/PlateTemps-macOS.zip build/check
           codesign --verify --strict --all-architectures build/check/PlateTemps.app
-          lipo build/check/PlateTemps.app/Contents/MacOS/PlateTemps -verify_arch arm64 x86_64
+          archs=$(lipo -archs build/check/PlateTemps.app/Contents/MacOS/PlateTemps)
+          [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
           cp build/PlateTemps-macOS.zip "dist/PlateTemps-$version-macOS.zip"
           git archive --format=zip --prefix=PlateTemps/ -o "dist/PlateTemps-$version-Source.zip" HEAD
           cp RELEASE_NOTES.md dist/
