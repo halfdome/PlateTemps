@@ -5,7 +5,7 @@ A native macOS utility for changing build plate temperatures across Bambu Studio
 **Preview release · macOS 13 or later · Apple silicon and Intel**
 
 > **Before you edit**
-> This unofficial utility changes system filament and printer model files shared by Bambu Studio projects. Make a backup, review inherited changes, and check the sliced temperatures before printing. Studio profile updates can replace your changes.
+> This unofficial utility changes system filament and printer model files shared by Bambu Studio projects. PlateTemps backs up each batch before applying it. Review inherited changes and check the sliced temperatures before printing. Studio profile updates can replace your changes.
 
 ## Install
 
@@ -15,11 +15,13 @@ The left sidebar shows the Bambu Studio app version, the app path used for defau
 
 ## Getting started
 
+The **Guide** follows your progress across both tabs. On first launch, a small arrow points to the printer list unless Reduce Motion is on. **Hide guide** keeps it hidden until you select **Guide** again.
+
 Both tabs share one draft. Leave Bambu Studio open while editing and reviewing. Only the final **Back up and apply** requires Studio to be closed.
 
 1. **Virtual plates** — Choose a printer, turn on a hidden plate and optionally enter a name and description. Click **Set temps →** immediately. To use an official plate, start in **Temperature settings**.
 2. **Temperature settings** — Check the printer and plate. Edit **Initial** for the first layer and **Other** for subsequent layers. Switch tabs and edit other plates for the same printer as needed. In preset details, choose **Keep edits** to return to the table.
-3. **Review changes…** — Open the review from either tab. Check the plate settings, temperatures, inherited edits and all affected printers. **Cancel** returns to the draft. Quit Studio with **⌘Q**, check the confirmation box and click **Back up and apply** once. Wait for **Saved and verified** before reopening Studio.
+3. **Review changes…** — Open the review from either tab. Check the plate settings, temperatures, inherited edits and all affected printers. **Back to editing** returns to the draft. Quit Studio with **⌘Q**, check the confirmation box and click **Back up and apply** once. Wait for **Saved and verified** before reopening Studio.
 
 Each batch creates one recovery backup containing all changed printer and filament files. **Back up now** remains an optional snapshot of what is already on disk. It does not apply your draft.
 
@@ -65,15 +67,15 @@ The read-only source is the BBL catalog bundled inside Bambu Studio on this Mac.
 
 ### Restore all Bambu defaults
 
-Open **Backups → Restore All Bambu Defaults…** even if no snapshot exists. Review all differences, quit Studio, check the confirmation box and choose **Back up and restore defaults**. This compares both plate temperatures for every eligible system preset across all printers and plates to the catalog bundled with Studio. Printer selections, search and row exclusions do not limit this operation. CF, GF, support, unsupported combinations and missing matches are skipped. The preview stops if an excluded or unmatched preset would inherit a change. User presets, projects and unrelated settings stay unchanged. Use **Backups → Before restoring Bambu defaults → Restore…** to undo the operation.
+Open **Backups → Restore default temperatures…** even if no snapshot exists. Review all differences, quit Studio, check the confirmation box and choose **Back up and restore defaults**. This compares both plate temperatures for every eligible system preset across all printers and plates to the catalog bundled with Studio. Printer selections, search and row exclusions do not limit this operation. CF, GF, support, unsupported combinations and missing matches are skipped. The preview stops if an excluded or unmatched preset would inherit a change. User presets, projects and unrelated settings stay unchanged. Use **Backups → Before restoring Bambu defaults → Restore…** to undo the operation.
 
 You can browse **Backups** while editing. Close preset details and apply or discard pending edits before restoring. Snapshots live in `~/Library/Application Support/PlateTemps/Backups`. Each JSON .backup contains base64-encoded original and replacement bytes. Keep these private. Each file replacement is atomic. If a batch fails the app attempts to roll back its own changes. An interruption such as a power loss can leave a partially applied batch. Reopen PlateTemps and restore that batch before starting Studio. Keep a separate copy of important profiles.
 
 ## Virtual plates
 
-The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. The installed profile determines which are already enabled. Differences between catalog versions can affect the count.
+The printer sidebar shows **enabled / total**. Open the **Virtual plates** tab and pick a printer to see how many more plates can be enabled. Capacity comes from the hidden plates in the bundled model. Counts start with installed settings and update immediately as you toggle plates in the draft. Differences between catalog versions can affect the count.
 
-1. Enable a slot. Use **Customized Name** and **Description** for an optional name and notes specific to that printer and plate. For example, H3C can use Cool Plate as “My Cold Plate”.
+1. Enable a slot. Use **Customized Name** and **Description** for an optional name and notes specific to that printer and plate. **Customized Name appears only in PlateTemps.** If you name Cool Plate “My Cold Plate” on H3C, select **Cool Plate** in Bambu Studio.
 2. Click **Set temps →** to edit the draft plate immediately. Check shared presets before applying changes.
 3. Use **Review changes…** and **Back up and apply** once. PlateTemps updates the printer model’s visibility list, `platetemps_aliases` and `platetemps_descriptions` alongside the edited filament profiles. Studio still displays the original plate name.
 4. **Reset to current** drops staged changes. **Reset to factory** stages disabling all virtual plates on this model and clearing their names and descriptions. Apply to save. Existing temperature edits stay in place. Use **Backups** to restore a prior model file.

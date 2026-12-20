@@ -2,7 +2,16 @@ import AppKit
 import SwiftUI
 import Combine
 
-private let mint = Color(red: 0.02, green: 0.55, blue: 0.43)
+private let mint = Color(nsColor:NSColor(name:nil) { appearance in
+  appearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
+    ? NSColor(srgbRed:0.29,green:0.86,blue:0.73,alpha:1)
+    : NSColor(srgbRed:0,green:0.40,blue:0.33,alpha:1)
+})
+private let actionColor = Color(red:0,green:0.42,blue:0.35)
+private let warning = Color(nsColor:NSColor(name:nil) { appearance in
+  appearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua ? .systemOrange
+    : NSColor(srgbRed:0.61,green:0.29,blue:0,alpha:1)
+})
 private func short(_ s: String) -> String { s.replacingOccurrences(of: "Bambu Lab ", with: "") }
 private func studioClosed() -> Bool {
   NSRunningApplication.runningApplications(withBundleIdentifier: "com.bambulab.bambu-studio")
@@ -97,7 +106,9 @@ struct Editor: View {
   @State private var selected = Set<String>()
 
   @State private var temperatures = false
-  @State private var guide = true
+  @AppStorage("showWorkflowGuide") private var guide = true
+  @State private var confirmDiscard = false
+  @State private var backupNotice = ""
   @State private var stagedSlots: [VirtualSlot]?
   private var editingTemps: Bool { !drafts.isEmpty || !detail.isEmpty }
   private var editing: Bool { editingTemps || stagedSlots != nil }
@@ -140,6 +151,7 @@ struct Editor: View {
             Label("Virtual plates",systemImage:"square.3.layers.3d").tag(false)
             Label("Temperature settings",systemImage:"thermometer.medium").tag(true)
           }.labelsHidden().pickerStyle(.segmented).controlSize(.large).frame(width:385)
+            .disabled(!detail.isEmpty).help(detail.isEmpty ? "Both tabs share one draft." : "Choose Keep edits or Cancel to leave preset details.")
           Button { guide.toggle() } label: {
             Label(guide ? "Hide guide" : "Guide",systemImage:"questionmark.circle")
           }.buttonStyle(.borderless)
@@ -163,7 +175,10 @@ struct Editor: View {
           }.disabled(catalog == nil)
         }.padding(.horizontal,16).padding(.top,14).padding(.bottom,14)
         Divider()
-        if guide { QuickStart(temperatures:$temperatures) }
+        if guide && catalog != nil {
+          QuickStart(temperatures:temperatures, selection:selected.count, details:!detail.isEmpty,
+                     editing:editing, available:!rows.isEmpty)
+        }
         if let c = catalog {
           if temperatures {
             if detail.isEmpty {panel(c.previewing(stagedSlots,for:selected))} else {detailPanel}
@@ -177,7 +192,7 @@ struct Editor: View {
           Text(busy ? "Reading Bambu Studio profiles…" : "Find Bambu Studio profiles").font(
             .title2.bold())
           if !busy {
-            Text("Choose the system folder that contains BBL.json.").foregroundStyle(.secondary)
+            Text("Open Bambu Studio and finish printer setup. Then choose the system folder containing BBL.json.").foregroundStyle(.secondary)
             Button("Choose folder…") { choose() }.padding()
           }
           Spacer()
@@ -192,6 +207,9 @@ struct Editor: View {
     .alert("Saved and verified",isPresented:Binding(get:{!receipt.isEmpty},set:{if !$0 {receipt=""}})){
       Button("OK"){receipt=""}
     } message:{Text(receipt)}
+    .alert("Backup verified",isPresented:Binding(get:{!backupNotice.isEmpty},set:{if !$0 {backupNotice=""}})){
+      Button("OK"){backupNotice=""}
+    } message:{Text(backupNotice)}
     .overlay {
       if busy {
         ProgressView().padding(18).background(
@@ -203,7 +221,7 @@ struct Editor: View {
 
     }
     .onChange(of: temperatures) { isTemp in
-      if isTemp { guide = false; if detail.isEmpty { rebuild() } }
+      if isTemp && detail.isEmpty { rebuild() }
     }
     .onChange(of: selected) { _ in excluded=[]; rebuild() }
     .onChange(of: plate) { _ in rebuild() }
@@ -280,7 +298,7 @@ struct Editor: View {
                 order.record(plan.effects.filter { $0.direct }.map { $0.profile.material })
                 UserDefaults.standard.set(order.counts,forKey:key)
               }
-              receipt="Verified \(plan.slotChanges.count) virtual plate changes and \(plan.effects.count) temperature changes in \(plan.edits.count) files.\n\n\(c.root.path)\n\nA recovery backup is available in Backups. You can reopen Bambu Studio."
+              receipt="Verified \(plan.slotChanges.count) virtual plate changes and \(plan.effects.count) temperature changes in \(plan.edits.count) files.\n\n\(c.root.path)\n\nReopen Bambu Studio and select the original plate name. Check the sliced temperatures before printing. To undo, open Backups."
             } catch {
               failure="Could not confirm saved temperatures. " + error.localizedDescription
             }
@@ -334,7 +352,7 @@ struct Editor: View {
         let count=try store.backup(c)
         DispatchQueue.main.async {
           busy=false
-          message="Backup verified • "+String(count)+" system files saved. Drafts excluded."
+          backupNotice="Saved "+String(count)+" installed files. Your draft is unchanged. Open Backups to restore this snapshot."
         }
       } catch {DispatchQueue.main.async {busy=false; failure=error.localizedDescription}}
     }
@@ -381,7 +399,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.7.0 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.7.1 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -405,7 +423,7 @@ struct Editor: View {
                 Text(short(m)).fontWeight(picked ? .semibold : .regular)
                 Spacer()
                 if let c = catalog, let f = factory {
-                  SlotBadge(slots:c.slots(m,factory:f))
+                  SlotBadge(slots:picked ? (stagedSlots ?? c.slots(m,factory:f)) : c.slots(m,factory:f))
                 }
               }.padding(.horizontal, 10).frame(height: 30)
                 .background(
@@ -425,8 +443,8 @@ struct Editor: View {
         sidebarPath("System profiles",root.path)
       }.frame(maxWidth:.infinity,alignment:.leading)
       Divider()
-      Text(editing ? "Finish edits to switch printers." : (temperatures ? "System profiles only" : "Choose one printer")).font(.callout.bold())
-      Text(temperatures ? "Covers all nozzle sizes. Excludes support, CF, GF and unsupported combinations." : "Virtual plates reuse hidden Bambu plate types. Studio keeps their original names.").font(
+      Text(editing ? "Printer selection locked" : (temperatures ? "System profiles only" : "Choose one printer")).font(.callout.bold())
+      Text(!detail.isEmpty ? "Choose Keep edits or Cancel to return to the table." : editing ? "Apply or discard all edits before changing printers." : temperatures ? "Covers all nozzle sizes. Excludes support, CF, GF and unsupported combinations." : "Virtual plates reuse hidden Bambu plate types. Studio keeps their original names.").font(
         .caption
       ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if let c = catalog {
@@ -464,10 +482,10 @@ struct Editor: View {
       Spacer()
       VStack(spacing:14) {
         Image(systemName:"square.3.layers.3d").font(.system(size:46)).foregroundStyle(mint)
-        Text(factory == nil ? "Bambu defaults unavailable" : "Choose a printer in the sidebar").font(.title2.bold())
-        Text(factory == nil ? "Locate Bambu Studio to identify its hidden plates." : "Select one model to see its hidden plates and available slots.")
+        Text(factory == nil ? "Bambu defaults unavailable" : "Select one printer on the left").font(.title2.bold())
+        Text(factory == nil ? "Locate Bambu Studio to identify its hidden plates." : "Each count shows enabled plates out of all hidden slots. Choose a model to see its plates.")
           .foregroundStyle(.secondary)
-        Button("Use an existing plate →") { temperatures = true }.controlSize(.large)
+        Button("Edit an existing plate →") { temperatures = true }.controlSize(.large)
       }.frame(maxWidth:.infinity)
       Spacer()
     }
@@ -588,22 +606,18 @@ struct Editor: View {
           .onChange(of:byType){_ in search=""; if byType {marked.subtract(excluded.filter{$0.plate==plate}.map(\.name))}}
         TextField(byType ? "Find a type" : "Type, name or nozzle",text:$search).disabled(selected.isEmpty).textFieldStyle(.roundedBorder).frame(minWidth:132)
       }.controlSize(.large)
-      if selected.isEmpty {
-        Label("Select a printer first in the sidebar to see available filament types.",systemImage:"arrow.left.circle.fill")
-          .font(.headline).foregroundStyle(mint).frame(maxWidth:.infinity,alignment:.leading)
-          .padding(10).background(mint.opacity(0.10),in:RoundedRectangle(cornerRadius:8))
-      } else if !types.isEmpty {
-        Text(byType ? "Click a type to choose presets. Click a subtype to expand its printer and nozzle presets here." : "Showing eligible presets for these printers and plate. Search by filament type, name or nozzle.")
+      if !types.isEmpty {
+        Text(byType ? "Edit a row to change all included presets. Click a filament type to choose exceptions." : "Edit individual presets here. Search by material, preset name or nozzle size.")
           .font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
       }
       let skipped=selected.filter{!c.supports($0,plate)}
       if !skipped.isEmpty {
-        Text("Plate unavailable on "+skipped.sorted().map(short).joined(separator:", ")+". Those models are skipped.").foregroundStyle(.orange)
+        Text("Plate unavailable on "+skipped.sorted().map(short).joined(separator:", ")+". Those models are skipped.").foregroundStyle(warning)
       }
       if let f=factory {
-        Text("Catalogs  ·  Bambu defaults "+f.catalog.version+"    /    Installed "+c.version+"    •    Initial / other layers in °C").font(.callout).foregroundStyle(.secondary)
+        Text("°C   ·   Initial = first layer   /   Other = remaining layers       •       Bambu defaults "+f.catalog.version+"    /    Installed "+c.version+"").font(.callout).foregroundStyle(.secondary)
       } else {
-        Text("Bambu Studio app not found or unreadable. Defaults and reset are unavailable.").font(.callout).foregroundStyle(.orange)
+        Text("Bambu Studio app not found or unreadable. Defaults and reset are unavailable.").font(.callout).foregroundStyle(warning)
       }
     }
   }
@@ -657,7 +671,7 @@ struct Editor: View {
         Text(detailTitle).font(.title2.bold()).lineLimit(1)
         Spacer()
         TextField("Name or nozzle",text:$search).frame(width:205).textFieldStyle(.roundedBorder)
-        Button("Keep edits"){finishDetail(true)}.buttonStyle(.borderedProminent).tint(mint).disabled(invalid)
+        Button("Keep edits"){finishDetail(true)}.buttonStyle(.borderedProminent).tint(actionColor).disabled(invalid)
       }
       Text((catalog?.previewing(stagedSlots,for:selected).plateLabel(plate, for:selected) ?? plate.name)+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
       if !message.isEmpty {Text(message).font(.caption)}
@@ -665,17 +679,17 @@ struct Editor: View {
       bulkBar()
       grid(shown,grouped:false)
       legend
-      Text(invalid ? "Enter whole temperatures from 1–120 °C." : "Returning both layers to Current clears the checkmark. Manually excluded presets keep their earlier edits.")
+      Text(invalid ? "Enter whole temperatures from 1–120 °C." : "Keep edits returns checked changes to your draft. Unchecked presets keep their earlier values. Cancel undoes this visit.")
         .font(.callout).foregroundStyle(invalid ? Color.red : Color.secondary)
     }.padding(.horizontal,18).padding(.bottom,16)
   }
 
   var legend:some View {
     HStack(spacing:18) {
-      Label("Current differs from default",systemImage:"diamond.fill").foregroundStyle(.orange)
+      Label("Current differs from default",systemImage:"diamond.fill").foregroundStyle(warning)
       TemperatureBadge(text:"New matches default",mark:.standard)
       TemperatureBadge(text:"New differs from current and default",mark:.custom)
-    }.font(.caption)
+    }.font(.callout)
   }
 
   func temperatureField(_ group:[Line],_ first:Bool,_ text:Binding<String>,_ title:String,_ grouped:Bool) -> some View {
@@ -708,7 +722,7 @@ struct Editor: View {
     let restDiff=group.contains{$0.stock != nil && $0.current.rest != $0.stock?.rest}
     return HStack(spacing:2) {
       if changed {
-        Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(.orange)
+        Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(warning)
           .accessibilityLabel("Non-default temperature").help("Installed temperature differs from Bambu default")
       }
       if uniform, let r=group.first {
@@ -773,7 +787,7 @@ struct Editor: View {
       Button("Fill selected"){setTemperatures(targets){_ in pair}}.disabled(!pair.valid || targets.isEmpty)
         .help("Stage these values for every selected row, including hidden rows.")
       Spacer()
-      Text("Selected").foregroundStyle(.secondary)
+      Text("Reset selected").foregroundStyle(.secondary)
       resetButtons(targets,"selected presets")
     }.textFieldStyle(.roundedBorder).padding(12).background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:10))
   }
@@ -912,7 +926,7 @@ struct Editor: View {
             HStack(spacing:5) {
               Text(type).fontWeight(child ? .regular:.semibold).lineLimit(1)
               Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption2).foregroundStyle(.secondary)
-              if changed>0 {Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(.orange).help("\(changed) non-default presets")}
+              if changed>0 {Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(warning).help("\(changed) non-default presets")}
             }
             Text(label + (edits.isEmpty ? "" : "  ·  \(edits.count) edited")).font(.caption).foregroundStyle(.secondary)
           }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -944,7 +958,8 @@ struct Editor: View {
       Divider()
       if shown.isEmpty {
         Spacer()
-        Text(selected.isEmpty ? "Choose printers to start editing." : "No eligible presets match these filters.").foregroundStyle(.secondary)
+        Label("No matches for “" + search + "”",systemImage:"magnifyingglass").lineLimit(1)
+        Button("Clear search") { search = "" }
         Spacer()
       } else {
         ScrollView {
@@ -968,10 +983,19 @@ struct Editor: View {
     let shown=rows.filter{search.isEmpty || (byType ? $0.profile.material : $0.keywords).localizedCaseInsensitiveContains(search)}
     return VStack(spacing:12) {
       filters(c,types)
-      selectionBar(shown)
-      bulkBar().disabled(rows.isEmpty)
-      grid(shown,grouped:byType)
-      legend
+      if rows.isEmpty {
+        Spacer()
+        Image(systemName:selected.isEmpty ? "arrow.left.circle" : "square.stack.3d.up").font(.system(size:38)).foregroundStyle(mint)
+        Text(selected.isEmpty ? "Select one or more printers on the left" : "No eligible presets for this plate").font(.title2.bold())
+        Text(selected.isEmpty ? "Then choose a plate above to see its filament temperatures." : "Try another plate or check which plates are enabled for this printer.")
+        if selected.count == 1 { Button("View virtual plates") { temperatures = false } }
+        Spacer()
+      } else {
+        selectionBar(shown)
+        bulkBar()
+        grid(shown,grouped:byType)
+        legend
+      }
     }.padding(.horizontal,18).padding(.bottom,10)
   }
 
@@ -982,18 +1006,22 @@ struct Editor: View {
     return HStack(spacing:12) {
       VStack(alignment:.leading,spacing:4) {
         if editing {
-          Text("Plates changed  \(plateCount)   ·   Temperature edits  \(drafts.count)" + (temperatures && elsewhere > 0 ? " · \(elsewhere) on other plates" : "")).fontWeight(.semibold)
+          Text("Unsaved   ·   Plates changed  \(plateCount)   ·   Temperature edits  \(drafts.count)" + (temperatures && elsewhere > 0 ? " · \(elsewhere) on other plates" : "")).fontWeight(.semibold)
           if invalid > 0 { Text("Fix \(invalid) invalid entries in Temperature settings. Use 1–120 °C.").foregroundStyle(.red) }
-          else { Text(studioRunning ? "Keep editing or review now. Quit Studio before applying." : "Review both tabs together. Nothing is saved until you apply.").font(.callout) }
+          else { Text(studioRunning ? "Studio is open. You can review now. Quit Studio to apply." : "Review both tabs together. Nothing is saved until you apply.").font(.callout) }
         } else if !message.isEmpty { Text(message).fontWeight(.medium) }
-        else { Text("Edit either tab. Review all changes together when you’re done.").foregroundStyle(.secondary) }
+        else { Text("No pending changes. Edits from both tabs will appear here.").foregroundStyle(.secondary) }
       }
       Spacer()
       if !drafts.isEmpty {
-        Button("Discard temperatures") { discardEdits() }
+        Button("Discard temperatures…") { confirmDiscard = true }
+          .alert("Discard temperature edits across all plates?",isPresented:$confirmDiscard) {
+            Button("Cancel",role:.cancel) {}
+            Button("Discard temperatures",role:.destructive) { discardEdits() }
+          } message: { Text("This clears all unsaved temperatures. Virtual plate edits and saved profiles stay unchanged.") }
       }
       Button("Review changes…") { stage(c) }.keyboardShortcut("s",modifiers:.command)
-        .buttonStyle(.borderedProminent).tint(mint).controlSize(.large).disabled(!editing || invalid > 0)
+        .buttonStyle(.borderedProminent).tint(actionColor).controlSize(.large).disabled(!editing || invalid > 0)
     }.padding(.horizontal,18).padding(.vertical,12).background(.regularMaterial)
   }
 
@@ -1008,11 +1036,14 @@ struct Editor: View {
     return VStack(alignment: .leading, spacing: 14) {
       Text("Backup history").font(.title2.bold())
       Text(
-        "Manual restores replace temperature edits and any virtual plate settings included in the backup. Current files are backed up first. Quit Bambu Studio before restoring."
+        "Restore replaces the files in a snapshot. PlateTemps backs up their current versions first."
       ).foregroundStyle(.secondary)
+      if studioRunning {
+        Label("Quit Bambu Studio with ⌘Q to restore a snapshot.",systemImage:"exclamationmark.triangle.fill").foregroundStyle(warning)
+      }
       if locked {
         Label(detail.isEmpty ? "Apply or discard pending edits to enable Restore." : "Close preset details and resolve any pending edits to enable Restore.",systemImage:"info.circle")
-          .font(.callout).foregroundStyle(.orange)
+          .font(.callout).foregroundStyle(warning)
       }
       if let c=catalog, let source=factory {
         DefaultsControl(catalog:c,factory:source,locked:locked) { plan in
@@ -1025,7 +1056,7 @@ struct Editor: View {
       Divider()
       if backups.isEmpty {
         Spacer()
-        Text("No backups for this folder yet.")
+        Text("No snapshots yet. Apply a change or choose Back up now to create one.")
         Spacer()
       } else {
         List(backups, id: \.0) { url, snap in
@@ -1072,7 +1103,7 @@ private struct DefaultsControl:View {
       HStack {
         Text("Bambu defaults").font(.headline)
         Spacer()
-        Button("Restore All Bambu Defaults…") {
+        Button("Restore default temperatures…") {
           do {preview=try DefaultRestore(catalog,factory:factory)}
           catch {notice=error.localizedDescription}
         }.disabled(locked)
@@ -1118,7 +1149,7 @@ struct Review: View {
         Label(
           "Also affects " + plan.extra.map(short).joined(separator: ", "),
           systemImage: "exclamationmark.triangle.fill"
-        ).foregroundStyle(.orange)
+        ).foregroundStyle(warning)
       }
       List {
         ForEach(plan.slotChanges,id:\.after.id) { change in
@@ -1148,17 +1179,18 @@ struct Review: View {
         }
       }
       Text(
-        "Quit Bambu Studio first. Check printer, material and plate limits. User presets and projects can override these values. Studio updates may reset them."
+        "Check plate and material limits. Projects and user presets can override these settings. Studio updates may reset them."
       ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if running {
-        Label("Saving blocked. Quit Bambu Studio with ⌘Q. This window will update automatically.",systemImage:"exclamationmark.triangle.fill")
-          .foregroundStyle(.orange).fontWeight(.semibold)
+        Label("Quit Bambu Studio with ⌘Q to apply. This window will update automatically.",systemImage:"exclamationmark.triangle.fill")
+          .foregroundStyle(warning).fontWeight(.semibold)
       }
       Toggle("I reviewed all changes and affected printers.", isOn: $accepted)
+      Text("One backup covers this entire change. To undo it later, open Backups.").font(.callout)
       HStack {
         Spacer()
-        Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-        Button(resetInfo == nil ? "Back up and apply" : "Back up and restore defaults", action: apply).buttonStyle(.borderedProminent).tint(mint)
+        Button(resetInfo == nil ? "Back to editing" : "Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        Button(resetInfo == nil ? "Back up and apply" : "Back up and restore defaults", action: apply).buttonStyle(.borderedProminent).tint(actionColor)
           .disabled(!accepted || running)
       }.controlSize(.large)
     }.padding(22).frame(width: 775, height: 585)
@@ -1181,37 +1213,63 @@ private struct SlotBadge: View {
 }
 
 private struct QuickStart: View {
-  @Binding var temperatures: Bool
+  let temperatures: Bool
+  let selection: Int
+  let details: Bool
+  let editing: Bool
+  let available: Bool
+  @AppStorage("workflowIntroSeen") private var seen = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var point = false
 
-  func step(_ number:String,_ title:String,_ body:String,_ isTemp:Bool) -> some View {
-    Button { temperatures = isTemp } label: {
-      HStack(alignment:.top,spacing:12) {
-        Text(number).font(.headline).foregroundStyle(.white)
-          .frame(width:28,height:28).background(temperatures == isTemp ? mint : Color.secondary,in:Circle())
-        VStack(alignment:.leading,spacing:5) {
-          Text(title).font(.headline)
-          Text(body).font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal:false,vertical:true).multilineTextAlignment(.leading)
-        }
-        Spacer(minLength:0)
-      }.padding(14).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
-        .background(temperatures == isTemp ? mint.opacity(0.10) : Color.secondary.opacity(0.06),
-                    in:RoundedRectangle(cornerRadius:12))
-    }.buttonStyle(.plain)
+  private var hint: String {
+    if details { return "Uncheck exceptions, then choose Keep edits to return to your draft." }
+    if selection == 0 { return temperatures ? "Select printers on the left, then choose a plate above the table." : "Select a printer on the left. For a plate already in Studio, open Temperature settings." }
+    if !temperatures {
+      if selection > 1 { return editing ? "Return to Temperature settings to finish this batch before choosing a different printer." : "Select just one printer to manage its virtual plates." }
+      return editing ? "Use Set temps → to edit a plate now, or review your changes below. Both tabs share this draft." : "Turn on a hidden plate and click Set temps →. You can add a name or description at any time."
+    }
+    if !available { return "Choose a plate with eligible presets or enable a hidden plate in Virtual plates." }
+    return editing ? "Keep editing across plates, or choose Review changes… below. Quit Studio only when ready to apply." : "Enter temperatures directly in Initial and Other, or select rows and use Fill selected."
   }
 
-  var body: some View {
-    VStack(alignment:.leading,spacing:10) {
-      HStack {
-        Text("Getting started").font(.title3.bold())
-        Spacer()
-        Text("Using an existing plate? Start at step 2.").foregroundStyle(.secondary)
+  func step(_ index:Int,_ title:String,_ active:Bool) -> some View {
+    HStack(spacing:7) {
+      Text(String(index)).font(.body.bold()).foregroundStyle(active ? Color.white : Color.primary)
+        .frame(width:23,height:23).background(active ? actionColor : Color.secondary.opacity(0.15),in:Circle())
+      Text(title).font(.headline).foregroundStyle(active ? mint : Color.primary)
+    }.accessibilityElement(children:.combine)
+  }
+
+  var body:some View {
+    VStack(alignment:.leading,spacing:8) {
+      HStack(spacing:16) {
+        step(1,"Choose a printer",selection == 0)
+        Image(systemName:"chevron.right").foregroundStyle(.secondary)
+        step(2,"Edit plates or temperatures",selection > 0)
+        Image(systemName:"chevron.right").foregroundStyle(.secondary)
+        step(3,"Review and apply once",editing && !details)
       }
-      HStack(spacing:12) {
-        step("1","Choose a plate","Choose a printer and turn on a hidden plate. Add an optional name and description, then click Set temps →. No need to save yet.",false)
-        step("2","Set temperatures and apply once","Edit Initial and Other. Click Review changes… on either tab. Quit Studio, check the confirmation box and click Back up and apply.",true)
-      }.fixedSize(horizontal:false,vertical:true)
-    }.padding(.horizontal,20).padding(.vertical,12)
+      HStack(spacing:10) {
+        Image(systemName:selection == 0 ? "arrow.left" : "lightbulb.fill")
+          .foregroundStyle(mint).font(.headline).frame(width:23)
+          .offset(x:point && selection == 0 && !reduceMotion ? -8 : 0).accessibilityHidden(true)
+        Text(hint).font(.body).fixedSize(horizontal:false,vertical:true)
+      }
+    }.frame(maxWidth:.infinity,alignment:.leading)
+      .padding(.horizontal,20).padding(.vertical,12).background(mint.opacity(0.08))
+      .task {
+        guard !seen else { return }
+        seen = true
+        guard !reduceMotion && selection == 0 else { return }
+        for _ in 0..<2 {
+          guard !Task.isCancelled else { return }
+          withAnimation(.easeInOut(duration:0.32)) { point = true }
+          try? await Task.sleep(nanoseconds:320_000_000)
+          withAnimation(.easeInOut(duration:0.32)) { point = false }
+          try? await Task.sleep(nanoseconds:320_000_000)
+        }
+      }
   }
 }
 
@@ -1220,7 +1278,7 @@ private struct VirtualPlates: View {
   let original: [VirtualSlot]
   @Binding var slots: [VirtualSlot]
   let next: (Plate?) -> Void
-  private var enabled: Int { original.filter(\.enabled).count }
+  private var enabled: Int { slots.filter(\.enabled).count }
   private func pendingDisable(_ slot: VirtualSlot) -> Bool {
     !slot.enabled && original.contains { $0.id == slot.id && $0.enabled }
   }
@@ -1240,8 +1298,14 @@ private struct VirtualPlates: View {
               .padding(.horizontal,14).padding(.vertical,8).background(mint.opacity(0.12),in:Capsule())
           }
           if slots.isEmpty {
-            Text("No hidden plate types found in the bundled printer profile.").foregroundStyle(.secondary)
+            Text("This printer has no hidden slots. Choose Continue to temperatures to edit an existing plate.").foregroundStyle(.secondary)
           } else {
+            Label {
+              Text("**Customized Name** appears only in PlateTemps. In Bambu Studio, select the original name in the **Bambu Studio plate** column.")
+                .fixedSize(horizontal:false,vertical:true)
+            } icon: { Image(systemName:"info.circle.fill").foregroundStyle(mint) }
+              .font(.body).padding(12).frame(maxWidth:.infinity,alignment:.leading)
+              .background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
             VStack(spacing:0) {
               HStack {
                 Text("Enabled").frame(width:78,alignment:.leading)
@@ -1257,7 +1321,9 @@ private struct VirtualPlates: View {
                   Toggle(slot.plate.name,isOn:$slot.enabled).labelsHidden().toggleStyle(.switch)
                     .tint(mint).frame(width:78,alignment:.leading)
                   Text(slot.plate.name).fontWeight(.medium).frame(maxWidth:.infinity,alignment:.leading)
-                  TextField("Optional name",text:$slot.alias).textFieldStyle(.roundedBorder)
+                  TextField("PlateTemps only",text:$slot.alias).textFieldStyle(.roundedBorder)
+                    .help("Only PlateTemps shows this name. In Bambu Studio, choose " + slot.plate.name + ".")
+                    .accessibilityHint("Visible only in PlateTemps. Bambu Studio uses " + slot.plate.name)
                     .accessibilityLabel("Customized Name for " + slot.plate.name).frame(maxWidth:.infinity)
                   TextField("Optional description", text:$slot.description, axis:.vertical)
                     .lineLimit(1...3).textFieldStyle(.roundedBorder)
@@ -1266,11 +1332,11 @@ private struct VirtualPlates: View {
                     Button("Set temps →") { next(slot.plate) }
                       .disabled(!slot.enabled && !pendingDisable(slot))
                     if pendingDisable(slot) {
-                      Text("Pending disable").font(.caption.bold()).foregroundStyle(.orange)
+                      Text("Pending disable").font(.caption.bold()).foregroundStyle(warning)
                     } else if !slot.enabled {
                       Text("Enable plate first").font(.caption).foregroundStyle(.secondary)
                     } else if !original.contains(slot) {
-                      Text("Pending changes").font(.caption).foregroundStyle(.orange)
+                      Text("Pending changes").font(.caption).foregroundStyle(warning)
                     }
                   }.frame(width:116)
                 }.padding(.horizontal,14).padding(.vertical,13)
@@ -1279,10 +1345,10 @@ private struct VirtualPlates: View {
               .clipShape(RoundedRectangle(cornerRadius:10))
               .overlay(RoundedRectangle(cornerRadius:10).stroke(Color.secondary.opacity(0.18)))
           }
-          Text("Edit plates and temperatures in either order. Disabling keeps saved temperatures. Reset to factory also clears names and descriptions when applied.")
+          Text("Turning a plate off keeps its temperatures. Reset to factory turns off all virtual plates on this printer and clears their names and descriptions when applied.")
             .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-          Label("Experimental. Check plate compatibility and sliced temperatures before printing.",systemImage:"exclamationmark.triangle")
-            .foregroundStyle(.orange)
+          Label("Enabling a plate only makes it visible. Check compatibility and sliced temperatures before printing.",systemImage:"exclamationmark.triangle")
+            .foregroundStyle(warning)
         }.padding(20)
       }
       HStack {

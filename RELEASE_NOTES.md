@@ -1,3 +1,13 @@
+# PlateTemps 0.7.1 · macOS preview
+
+## A guide that follows your draft
+
+Select a printer, edit either tab, then review and apply once. The guide stays available across tabs and remembers when you hide it. A first-run arrow points to the printer list and respects Reduce Motion.
+
+**Customized Name** appears only in PlateTemps. A note above the table and a hint on each name field identify which original plate to choose in Bambu Studio. Counts reflect unsaved toggles immediately.
+
+Temperature editing now includes clearer layer labels, prompts for missing printers and empty results, and a confirmation before discarding temperature edits across plates. Review and backup history explain what gets saved and how to undo it.
+
 # PlateTemps 0.7.0 · macOS preview
 
 ## One draft for both tabs
