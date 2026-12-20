@@ -1,0 +1,60 @@
+name: macOS
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run tests on synthetic profiles
+        run: bash build.sh test
+      - name: Build and verify universal app
+        run: |
+          bash build.sh
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          mkdir -p build/check dist
+          ditto -xk build/PlateTemps-macOS.zip build/check
+          codesign --verify --strict --all-architectures build/check/PlateTemps.app
+          lipo build/check/PlateTemps.app/Contents/MacOS/PlateTemps -verify_arch arm64 x86_64
+          cp build/PlateTemps-macOS.zip "dist/PlateTemps-$version-macOS.zip"
+          git archive --format=zip --prefix=PlateTemps/ -o "dist/PlateTemps-$version-Source.zip" HEAD
+          cp RELEASE_NOTES.md dist/
+          cd dist
+          shasum -a 256 *.zip > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlateTemps-universal
+          path: dist/
+          if-no-files-found: error
+  draft-release:
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PlateTemps-universal
+      - name: Create draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "PlateTemps $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md \
+            PlateTemps-*.zip SHA256SUMS.txt

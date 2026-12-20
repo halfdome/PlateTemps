@@ -1,0 +1,18 @@
+# PlateTemps 0.5.4 · macOS preview
+
+Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
+
+## Getting started
+
+1. Download the macOS ZIP and extract PlateTemps.app. This preview is ad-hoc signed and has no Apple notarization. macOS may block it. Build from source if you prefer.
+2. Launch PlateTemps and check the system folder in the sidebar. Choose **Back up now** before editing.
+3. Select a printer and plate. Expand a filament subtype to inspect its nozzle presets. Verify all affected printers in the review.
+4. Quit Bambu Studio with ⌘Q to enable saving. Wait for **Saved and verified** before reopening Studio.
+
+## Limits and recovery
+
+The app edits existing system filament temperatures. It cannot add new plate types. It skips unsupported combinations, support materials and common CF/GF names. System presets can be shared across printers. Studio updates can overwrite edits. Check the sliced values before printing.
+
+Use **Backups** to undo a batch. **Restore All Bambu Defaults** uses the defaults bundled with the installed Studio app. These can differ from a newer downloaded profile catalog.
+
+PlateTemps is independent of Bambu Lab. No Bambu Studio profiles, user settings or printer data are distributed with this release.

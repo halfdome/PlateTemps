@@ -1,0 +1,1054 @@
+import AppKit
+import SwiftUI
+import Combine
+
+private let mint = Color(red: 0.02, green: 0.55, blue: 0.43)
+private func short(_ s: String) -> String { s.replacingOccurrences(of: "Bambu Lab ", with: "") }
+private func studioClosed() -> Bool {
+  NSRunningApplication.runningApplications(withBundleIdentifier: "com.bambulab.bambu-studio")
+    .isEmpty
+}
+
+@main struct PlateTempsApp: App {
+  var body: some Scene {
+    Window("PlateTemps", id: "editor") { Editor().frame(minWidth: 1110, minHeight: 680) }
+      .defaultSize(width: 1210, height: 800)
+      .commands { CommandGroup(replacing: .newItem) {} }
+  }
+}
+
+extension Pair { var numbers:String {"\(first) / \(rest)"} }
+struct Cell:Hashable {let plate:Plate;let name:String}
+struct Input {
+  var a:String
+  var b:String
+  init(_ p:Pair){a=String(p.first);b=String(p.rest)}
+  var value:Pair? {
+    let pair=Pair(Int(a) ?? 0,Int(b) ?? 0)
+    return pair.valid ? pair:nil
+  }
+}
+struct Line:Identifiable {
+  let profile:Profile
+  let plate:Plate
+  let current:Pair
+  let stock:Pair?
+  var key:Cell{Cell(plate:plate,name:profile.id)}
+  var id:String{profile.id}
+  var changed:Bool {stock != nil && stock != current}
+  var subtype:String {profile.title + "  ·  " + (stock?.numbers ?? "—")}
+  var keywords:String{profile.material+" "+profile.id+" "+profile.machines.joined(separator:" ")}
+}
+
+extension TemperatureMark {
+  var color:Color {
+    switch self {
+    case .installed: return .orange
+    case .standard: return .green
+    case .custom: return .yellow
+    case .neutral: return .clear
+    case .invalid: return .red
+    }
+  }
+}
+
+private struct TemperatureBadge:View {
+  let text:String
+  let mark:TemperatureMark
+  var body:some View {
+    Text(text).fontWeight(mark == .neutral ? .regular:.semibold)
+      .padding(.horizontal,3).padding(.vertical,2)
+      .background(mark.color.opacity(0.27),in:RoundedRectangle(cornerRadius:4))
+      .help(mark.rawValue)
+  }
+}
+
+private struct PairDisplay:View {
+  let value:Pair
+  let stock:Pair?
+  var previous:Pair? = nil
+
+  func mark(_ first:Bool)->TemperatureMark {
+    let number=first ? value.first : value.rest
+    let base=first ? stock?.first : stock?.rest
+    if let previous {
+      return .proposed(number,current:first ? previous.first : previous.rest,stock:base)
+    }
+    return .current(number,stock:base)
+  }
+  var body:some View {
+    HStack(spacing:1) {
+      TemperatureBadge(text:String(value.first),mark:mark(true))
+      Text("/").foregroundStyle(.secondary)
+      TemperatureBadge(text:String(value.rest),mark:mark(false))
+    }.monospacedDigit().fixedSize()
+  }
+}
+
+struct Editor: View {
+  @State private var studioPath=""
+  @State private var studioVersion=""
+  @State private var factory:Factory?
+  @State private var rows=[Line]()
+  @State private var drafts=[Cell:Input]()
+  @State private var root = Catalog.standard
+  @State private var catalog: Catalog?
+  @State private var selected = Set<String>()
+  @State private var plate = Plate.choices[0]
+  @State private var detail=[Line]()
+  @State private var detailTitle=""
+  @State private var before=[Cell:Input]()
+  @State private var returnedToCurrent=Set<String>()
+  @State private var previousMarks=Set<String>()
+  @State private var previousSearch=""
+  @State private var excluded=Set<Cell>()
+  @State private var expandedSubtypes=Set<String>()
+  @State private var folded=Set<String>()
+  @State private var byType = true
+  @State private var search = ""
+  @State private var first = ""
+  @State private var rest = ""
+  @State private var linked = true
+  @State private var marked = Set<String>()
+  @State private var pending: Plan?
+  private struct BackupList:Identifiable {
+    let id=UUID()
+    let records:[(URL,Snapshot)]
+  }
+  @State private var history:BackupList?
+  @State private var studioRunning = !studioClosed()
+  @State private var receipt=""
+  @State private var busy = false
+  @State private var message = ""
+  @State private var failure = ""
+  private let vault = Vault.standard
+
+  var body: some View {
+    HStack(spacing: 0) {
+      sidebar.frame(width: 200).background(.regularMaterial)
+      Divider()
+      VStack(spacing: 0) {
+        HStack {
+          Text("Plate temperatures").font(.title2.bold())
+          Spacer()
+          Button {
+            choose()
+          } label: {
+            Image(systemName: "folder")
+          }.help(root.path).disabled(!drafts.isEmpty || !detail.isEmpty)
+          Button {
+            reload()
+          } label: {
+            Image(systemName: "arrow.clockwise")
+          }.help("Reload installed presets").disabled(!drafts.isEmpty || !detail.isEmpty)
+          Button { backUpNow() } label: { Label("Back up now",systemImage:"externaldrive.badge.plus") }
+            .help("Save all installed BBL system filament files. Pending changes are excluded.").disabled(catalog == nil)
+          Button {
+            showHistory()
+          } label: {
+            Label("Backups", systemImage: "clock.arrow.circlepath")
+          }.disabled(catalog == nil)
+        }.padding(.horizontal,16).padding(.top,14).padding(.bottom,14)
+        if let c = catalog {
+          if detail.isEmpty {panel(c)} else {detailPanel}
+        } else {
+          Spacer()
+          Image(systemName: "square.stack.3d.up").font(.system(size: 46)).foregroundStyle(mint)
+          Text(busy ? "Reading Bambu Studio profiles…" : "Find Bambu Studio profiles").font(
+            .title2.bold())
+          if !busy {
+            Text("Choose the system folder that contains BBL.json.").foregroundStyle(.secondary)
+            Button("Choose folder…") { choose() }.padding()
+          }
+          Spacer()
+        }
+      }.background(Color(nsColor: .windowBackgroundColor))
+    }
+    .disabled(busy)
+    .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()) { _ in
+      studioRunning = !studioClosed()
+    }
+    .interactiveDismissDisabled(busy || !drafts.isEmpty)
+    .alert("Saved and verified",isPresented:Binding(get:{!receipt.isEmpty},set:{if !$0 {receipt=""}})){
+      Button("OK"){receipt=""}
+    } message:{Text(receipt)}
+    .overlay {
+      if busy {
+        ProgressView().padding(18).background(
+          .regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+      }
+    }
+    .onAppear { if catalog == nil { reload() } }
+    .onChange(of: selected) { _ in excluded=[]; rebuild() }
+    .onChange(of: plate) { _ in rebuild() }
+
+    .sheet(isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+      if let p = pending {
+        Review(
+          plan: p, factory:factory, cancel: { pending = nil },
+          apply: {
+            pending = nil
+            save(plan: p)
+          })
+      }
+    }
+    .sheet(item: $history) { list in historyView(list.records) }
+    .alert(
+      "PlateTemps",
+      isPresented: Binding(get: { !failure.isEmpty }, set: { if !$0 { failure = "" } })
+    ) {
+      Button("OK") { failure = "" }
+    } message: {
+      Text(failure)
+    }
+  }
+  func reset() {
+    marked.removeAll()
+    first = ""
+    rest = ""
+    search = ""
+    message = ""
+  }
+  func choose() {
+    let picker = NSOpenPanel()
+    picker.canChooseDirectories = true
+    picker.canChooseFiles = false
+    picker.allowsMultipleSelection = false
+    picker.prompt = "Use system folder"
+    picker.message = "Select BambuStudio/system containing BBL.json and the BBL folder."
+    if picker.runModal() == .OK, let folder = picker.url {
+      root = folder
+      selected = []
+      reload()
+    }
+  }
+  func reload(_ note: String = "", verifying plan:Plan? = nil) {
+    excluded=[]
+    busy = true
+    reset(); drafts=[:]
+    let location = root
+    let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.bambulab.bambu-studio")
+    let paths=[app,URL(fileURLWithPath:"/Applications/BambuStudio.app"),FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/BambuStudio.app")].compactMap{$0?.appendingPathComponent("Contents/Resources/profiles")}
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = Result { try Catalog(location) }
+      let source=paths.lazy.compactMap{ path in
+        (try? Factory(path)).map{(path,$0)}
+      }.first
+      let defaults=source?.1
+      let actual=source?.0.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() ?? app
+      let version=actual.flatMap{Bundle(url:$0)?.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String}
+      DispatchQueue.main.async {
+        busy = false
+        studioPath=actual?.path ?? ""
+        studioVersion=version ?? "(version unavailable)"
+        switch result {
+        case .success(let c):
+          factory=defaults;catalog = c
+          selected = selected.intersection(c.models)
+          rebuild();message = note
+          if let plan {
+            do {
+              try plan.verifySaved(in:c)
+              receipt="Read back \(plan.effects.count) temperature changes from \(plan.edits.count) files.\n\n\(c.root.path)\n\nA recovery backup is available in Backups. You can reopen Bambu Studio."
+            } catch {
+              message="Could not confirm saved temperatures."
+              failure=error.localizedDescription
+            }
+          }
+        case .failure(let e):
+          catalog = nil
+          failure = e.localizedDescription
+        }
+      }
+    }
+  }
+  func save(plan: Plan? = nil, restore: Snapshot? = nil, defaults:Factory? = nil) {
+    guard let c = catalog else { return }
+    busy = true
+    let vault = self.vault
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let check = { DispatchQueue.main.sync { studioClosed() } }
+        if let defaults {
+          let fresh=try Factory(defaults.catalog.root)
+          guard fresh.catalog.files == defaults.catalog.files else {
+            throw Problem("Studio defaults changed. Reload the catalog and review again.")
+          }
+        }
+        if let plan {
+          try vault.apply(plan,to:c,purpose:defaults == nil ? nil : "Before restoring Bambu defaults",idle:check)
+        }
+        if let restore { try vault.undo(restore, in: c, idle: check) }
+        DispatchQueue.main.async {
+          reload(
+            plan != nil
+              ? "Verified \(plan!.edits.count) files. Reopen Bambu Studio."
+              : "Restore verified. Reopen Bambu Studio.",verifying:plan)
+        }
+      } catch {
+        DispatchQueue.main.async {
+          busy = false
+          failure = error.localizedDescription
+        }
+      }
+    }
+  }
+  func backUpNow() {
+    guard let c=catalog else{return}
+    busy=true
+    let store=vault
+    DispatchQueue.global(qos:.userInitiated).async {
+      do {
+        let count=try store.backup(c)
+        DispatchQueue.main.async {
+          busy=false
+          message="Backup verified • "+String(count)+" system files saved. Drafts excluded."
+        }
+      } catch {DispatchQueue.main.async {busy=false; failure=error.localizedDescription}}
+    }
+  }
+  func showHistory() {
+    guard let c = catalog else { return }
+    do {
+      history = BackupList(records:try vault.snapshots(for:c.root))
+    } catch { failure = error.localizedDescription }
+  }
+  func sidebarPath(_ title:String,_ path:String,reveal:Bool = false) -> some View {
+    let action = reveal ? "Show Bambu Studio in Finder" : "Open system profiles in Finder"
+    return Button {
+      let url=URL(fileURLWithPath:path)
+      var directory:ObjCBool=false
+      guard FileManager.default.fileExists(atPath:path,isDirectory:&directory),directory.boolValue else {
+        failure="Location unavailable: "+path
+        return
+      }
+      if reveal {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+      } else if !NSWorkspace.shared.open(url) {
+        failure="Could not open "+path+" in Finder."
+      }
+    } label: {
+      VStack(alignment:.leading,spacing:2) {
+        Label(title,systemImage:"folder").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(verbatim:path).font(.caption).foregroundStyle(Color.accentColor)
+          .multilineTextAlignment(.leading).lineLimit(nil).fixedSize(horizontal:false,vertical:true)
+      }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+    }.buttonStyle(.plain).padding(.top,3).accessibilityLabel(action).help(action+" — "+path)
+      .contextMenu {
+        Button("Copy Path") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(path,forType:.string)
+        }
+      }
+  }
+
+  var sidebar: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 10) {
+        Image(systemName: "square.3.layers.3d").font(.title2).foregroundStyle(.white)
+          .frame(width: 36, height: 36).background(mint, in: RoundedRectangle(cornerRadius: 10))
+        VStack(alignment: .leading) {
+          Text("PlateTemps").font(.headline)
+          Text("Bambu Studio").font(.caption).foregroundStyle(.secondary)
+        }
+      }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
+      HStack {
+        Text("PRINTERS").font(.caption.bold()).foregroundStyle(.secondary)
+        Spacer()
+        if !selected.isEmpty { Button("Clear") { selected = [] }.disabled(!drafts.isEmpty || !detail.isEmpty).buttonStyle(.link).font(.caption) }
+      }.padding(.horizontal, 10)
+      ScrollView {
+        VStack(spacing: 2) {
+          ForEach(catalog?.models ?? [], id: \.self) { m in
+            let picked = selected.contains(m)
+            Button {
+              if picked { selected.remove(m) } else { selected.insert(m) }
+            } label: {
+              HStack {
+                Image(systemName: picked ? "checkmark.square.fill" : "square")
+                  .foregroundStyle(picked ? mint : Color.secondary)
+                Text(short(m)).fontWeight(picked ? .semibold : .regular)
+                Spacer()
+              }.padding(.horizontal, 10).frame(height: 30)
+                .background(
+                  picked ? mint.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
+                )
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+          }
+        }
+      }.disabled(!drafts.isEmpty || !detail.isEmpty)
+      Divider()
+      VStack(alignment:.leading,spacing:5) {
+        Text("Bambu Studio").font(.headline)
+        Text(studioPath.isEmpty ? "App unavailable" : studioVersion)
+          .font(.callout.monospacedDigit()).textSelection(.enabled)
+        if !studioPath.isEmpty {sidebarPath("App path",studioPath,reveal:true)}
+        sidebarPath("System profiles",root.path)
+      }.frame(maxWidth:.infinity,alignment:.leading)
+      Divider()
+      Text(drafts.isEmpty ? "System profiles only" : "Review or discard edits to switch printers.").font(.callout.bold())
+      Text("Covers all nozzle sizes. Excludes support, CF, GF and unsupported combinations.").font(
+        .caption
+      ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if let c = catalog {
+        Text("Catalog " + c.version).font(.caption2).foregroundStyle(.secondary)
+      }
+    }.padding(.horizontal, 12).padding(.bottom, 16)
+  }
+
+  func rebuild() {
+    expandedSubtypes.removeAll()
+    marked=Set(drafts.keys.filter{$0.plate==plate && !excluded.contains($0)}.map(\.name))
+    first=""; rest=""; search=""; message=""
+    guard let c=catalog else {rows=[];return}
+    rows=c.eligible(selected,plate).compactMap { profile in
+      guard let current=profile.temperatures(plate) else {return nil}
+      return Line(profile:profile,plate:plate,current:current,stock:factory?.value(profile,plate))
+    }.sorted { ($0.profile.material,$0.id) < ($1.profile.material,$1.id) }
+  }
+
+  func editRows(_ targets:[Line], value:(Line)->Input?) {
+    var copy=drafts
+    var selection=marked
+    var returned=returnedToCurrent
+    var ignored=excluded
+    for row in targets {
+      guard let input=value(row) else {continue}
+      if input.value == row.current {
+        guard copy.removeValue(forKey:row.key) != nil else {continue}
+        selection.remove(row.id)
+        if !detail.isEmpty {returned.insert(row.id)}
+      } else {
+        copy[row.key]=input
+        selection.insert(row.id)
+        returned.remove(row.id)
+        if detail.isEmpty {ignored.remove(row.key)}
+      }
+    }
+    drafts=copy
+    marked=selection
+    returnedToCurrent=returned
+    excluded=ignored
+    message=""
+  }
+
+  func update(_ row:Line,_ value:Input) {
+    editRows([row]){_ in value}
+  }
+
+  func setTemperatures(_ targets:[Line], value:(Line)->Pair?) {
+    editRows(targets){row in value(row).map{Input($0)}}
+  }
+
+  func discardEdits() {
+    marked.subtract(drafts.keys.filter{$0.plate==plate}.map(\.name))
+    drafts=[:]
+    message=""
+  }
+
+  func resetButtons(_ targets:[Line],_ name:String) -> some View {
+    HStack(spacing:6) {
+      Button("Use Current") {setTemperatures(targets){$0.current}}
+        .disabled(!targets.contains{drafts[$0.key] != nil})
+        .accessibilityLabel("Use Current for "+name)
+        .help("Discard pending edits for both layers and keep each installed temperature.")
+      Button("Use Default") {setTemperatures(targets){$0.stock}}
+        .disabled(!targets.contains{$0.stock != nil})
+        .accessibilityLabel("Use Default for "+name)
+        .help("Stage each preset’s Bambu temperatures for both layers. Skip unavailable defaults.")
+    }.controlSize(.small).fixedSize().frame(width:192)
+  }
+
+  func stage(_ c:Catalog) {
+    guard studioClosed() else {studioRunning=true; return}
+    var choices=[Cell:Pair]()
+    for (key,draft) in drafts {
+      guard let temp=draft.value else {failure="Fix the temperature for "+key.name;return}
+      choices[key]=temp
+    }
+    do {
+      var batch=[Plate:[String:Pair]]()
+      for (key,pair) in choices {batch[key.plate,default:[:]][key.name]=pair}
+      let plan=try Plan(c,models:selected,batch:batch)
+      if let effect=plan.effects.first(where:{!$0.direct && excluded.contains(Cell(plate:$0.plate,name:$0.profile.id))}) {
+        throw Problem("An unchecked preset would inherit a change on "+effect.plate.name+": "+effect.profile.id+". Include it in the preset table or discard the parent edit.")
+      }
+      pending=plan
+    } catch {failure=error.localizedDescription}
+  }
+
+  func binding(_ r:Line,_ initial:Bool) -> Binding<String> {
+    Binding(get:{
+      let input=drafts[r.key] ?? Input(r.current)
+      return initial ? input.a : input.b
+    },set:{ text in
+      var input=drafts[r.key] ?? Input(r.current)
+      if initial {input.a=text} else {input.b=text}
+      update(r,input)
+    })
+  }
+
+  func filters(_ c: Catalog, _ types:[String]) -> some View {
+    VStack(alignment:.leading,spacing:9) {
+      HStack(spacing:12) {
+        Picker("Plate",selection:$plate) {
+          ForEach(Plate.choices) { p in
+            let n=drafts.keys.filter{$0.plate==p}.count
+            Text(p.name + (n>0 ? "  (\(n))":"")).tag(p)
+          }
+        }.frame(maxWidth:355)
+        Picker("Group by",selection:$byType) {
+          Text("Filament types").tag(true)
+          Text("Presets").tag(false)
+        }.labelsHidden().pickerStyle(.segmented).frame(width:233)
+          .onChange(of:byType){_ in search=""; if byType {marked.subtract(excluded.filter{$0.plate==plate}.map(\.name))}}
+        TextField(byType ? "Find a type" : "Type, name or nozzle",text:$search).disabled(selected.isEmpty).textFieldStyle(.roundedBorder).frame(minWidth:132)
+      }.controlSize(.large)
+      if selected.isEmpty {
+        Label("Select a printer first in the sidebar to see available filament types.",systemImage:"arrow.left.circle.fill")
+          .font(.headline).foregroundStyle(mint).frame(maxWidth:.infinity,alignment:.leading)
+          .padding(10).background(mint.opacity(0.10),in:RoundedRectangle(cornerRadius:8))
+      } else if !types.isEmpty {
+        Text(byType ? "Click a type to choose presets. Click a subtype to expand its printer and nozzle presets here." : "Showing eligible presets for these printers and plate. Search by filament type, name or nozzle.")
+          .font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+      }
+      let skipped=selected.filter{!c.supports($0,plate)}
+      if !skipped.isEmpty {
+        Text("Plate unavailable on "+skipped.sorted().map(short).joined(separator:", ")+". Those models are skipped.").foregroundStyle(.orange)
+      }
+      if let f=factory {
+        Text("Catalogs  ·  Bambu defaults "+f.catalog.version+"    /    Installed "+c.version+"    •    Initial / other layers in °C").font(.callout).foregroundStyle(.secondary)
+      } else {
+        Text("Bambu Studio app not found or unreadable. Defaults and reset are unavailable.").font(.callout).foregroundStyle(.orange)
+      }
+    }
+  }
+
+  var scope:[Line] {detail.isEmpty ? rows : detail}
+
+  func openPresets(_ title:String,_ group:[Line]) {
+    returnedToCurrent=[]
+    before=drafts
+    previousMarks=marked
+    previousSearch=search
+    detailTitle=title
+    detail=group
+    marked=Set(group.filter{!excluded.contains($0.key)}.map(\.id))
+    first="";rest="";search="";message=""
+  }
+
+  func finishDetail(_ commit:Bool) {
+    var restored=previousMarks
+    if commit {
+      var ignored=excluded
+      var copy=drafts
+      for r in detail {
+        if returnedToCurrent.contains(r.id) {
+          ignored.remove(r.key)
+          restored.remove(r.id)
+        } else if marked.contains(r.id) {
+          ignored.remove(r.key)
+          if copy[r.key] != nil {restored.insert(r.id)}
+        }
+        else {
+          ignored.insert(r.key)
+          restored.remove(r.id)
+          copy[r.key]=before[r.key]
+        }
+      }
+      drafts=copy
+      excluded=ignored
+    } else {drafts=before}
+    marked=restored
+    search=previousSearch
+    first="";rest="";detail=[];before=[:];returnedToCurrent=[]
+  }
+
+  var detailPanel:some View {
+    let shown=detail.filter{search.isEmpty || $0.keywords.localizedCaseInsensitiveContains(search)}
+    let invalid=detail.contains{marked.contains($0.id) && drafts[$0.key] != nil && drafts[$0.key]?.value == nil}
+    return VStack(alignment:.leading,spacing:12) {
+      HStack {
+        Button("Cancel"){finishDetail(false)}.keyboardShortcut(.cancelAction)
+        Text(detailTitle).font(.title2.bold()).lineLimit(1)
+        Spacer()
+        TextField("Name or nozzle",text:$search).frame(width:205).textFieldStyle(.roundedBorder)
+        Button("Keep edits"){finishDetail(true)}.buttonStyle(.borderedProminent).tint(mint).disabled(invalid)
+      }
+      Text(plate.name+"  ·  \(detail.count) presets  ·  Initial / other layers in °C").foregroundStyle(.secondary)
+      if !message.isEmpty {Text(message).font(.caption)}
+      selectionBar(shown)
+      bulkBar()
+      grid(shown,grouped:false)
+      legend
+      Text(invalid ? "Enter whole temperatures from 1–120 °C." : "Returning both layers to Current clears the checkmark. Manually excluded presets keep their earlier edits.")
+        .font(.callout).foregroundStyle(invalid ? Color.red : Color.secondary)
+    }.padding(.horizontal,18).padding(.bottom,16)
+  }
+
+  var legend:some View {
+    HStack(spacing:18) {
+      Label("Current differs from default",systemImage:"diamond.fill").foregroundStyle(.orange)
+      TemperatureBadge(text:"New matches default",mark:.standard)
+      TemperatureBadge(text:"New differs from current and default",mark:.custom)
+    }.font(.caption)
+  }
+
+  func temperatureField(_ group:[Line],_ first:Bool,_ text:Binding<String>,_ title:String,_ grouped:Bool) -> some View {
+    let states=Set(group.map { r -> TemperatureMark in
+      let input=drafts[r.key] ?? Input(r.current)
+      return .proposed(Int(first ? input.a : input.b),current:first ? r.current.first : r.current.rest,
+                       stock:first ? r.stock?.first : r.stock?.rest)
+    })
+    let marks=TemperatureMark.allCases.filter{states.contains($0)}
+    let note=marks.map{$0.rawValue}.joined(separator:" • ")
+    let color=marks.count == 1 ? marks[0].color : Color.clear
+    let placeholder=group.isEmpty ? "—" : grouped && group.count>1 ? "Mixed" : ""
+    return TextField(placeholder,text:text)
+      .textFieldStyle(.plain).multilineTextAlignment(.center)
+      .frame(width:grouped ? 68:57,height:24)
+      .background {
+        HStack(spacing:0) {
+          ForEach(marks,id:\.self){mark in mark.color.opacity(0.22)}
+        }.background(Color(nsColor:.textBackgroundColor)).allowsHitTesting(false)
+      }
+      .clipShape(RoundedRectangle(cornerRadius:5))
+      .overlay(RoundedRectangle(cornerRadius:5).stroke(marks.count==1 && color != .clear ? color.opacity(0.8) : Color.secondary.opacity(0.35)).allowsHitTesting(false))
+      .accessibilityLabel(title+(first ? " initial":" other")).help(note)
+  }
+
+  func currentDisplay(_ group:[Line])->some View {
+    let changed=group.contains{$0.changed}
+    let uniform=Set(group.map{$0.current.numbers}).count == 1
+    let firstDiff=group.contains{$0.stock != nil && $0.current.first != $0.stock?.first}
+    let restDiff=group.contains{$0.stock != nil && $0.current.rest != $0.stock?.rest}
+    return HStack(spacing:2) {
+      if changed {
+        Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(.orange)
+          .accessibilityLabel("Non-default temperature").help("Installed temperature differs from Bambu default")
+      }
+      if uniform, let r=group.first {
+        TemperatureBadge(text:String(r.current.first),mark:firstDiff ? .installed:.neutral)
+        Text("/").foregroundStyle(.secondary)
+        TemperatureBadge(text:String(r.current.rest),mark:restDiff ? .installed:.neutral)
+      } else {
+        summary(group.map{$0.current}).padding(3)
+          .background(changed ? Color.orange.opacity(0.24):Color.clear,in:RoundedRectangle(cornerRadius:4))
+      }
+    }.frame(width:98)
+  }
+
+  func canMark(_ row:Line)->Bool {
+    !detail.isEmpty || !byType || !excluded.contains(row.key)
+  }
+
+  var selectableIDs:Set<String> { Set(scope.filter{canMark($0)}.map(\.id)) }
+
+  var selectAllHeader:some View {
+    let ids=selectableIDs
+    let count=marked.intersection(ids).count
+    let full=count>0 && count==ids.count
+    let action=full ? "Deselect all presets" : "Select all presets"
+    let icon=full ? "checkmark.square.fill" : count>0 ? "minus.square.fill" : "square"
+    return Button {
+      returnedToCurrent.subtract(ids)
+      if full {marked.subtract(ids)} else {marked.formUnion(ids)}
+    } label:{
+      Image(systemName:icon).font(.title3).foregroundStyle(count>0 ? mint : Color.secondary)
+        .frame(width:20,height:28).contentShape(Rectangle())
+    }.buttonStyle(.plain).disabled(ids.isEmpty)
+      .accessibilityLabel(action).accessibilityValue("\(count) of \(ids.count) selected")
+      .help(action+" in this table, including hidden rows. Pending edits are preserved.")
+  }
+
+  func selectionBar(_ shown:[Line]) -> some View {
+    let visible=Set(shown.filter{canMark($0)}.map(\.id))
+    let all=selectableIDs
+    let hidden=marked.subtracting(visible).count
+    return HStack(spacing:8) {
+      Button("Select all presets (\(all.count))"){returnedToCurrent=[];marked=all}.disabled(all.isEmpty)
+        .help("Select all presets in this table, including search results currently hidden.")
+      Button("Select shown (\(visible.count))"){returnedToCurrent.subtract(visible);marked.formUnion(visible)}.disabled(visible.isEmpty)
+      Button("Clear selection"){returnedToCurrent=[];marked=[]}.disabled(marked.isEmpty)
+      Spacer()
+      Text("\(marked.count) selected"+(hidden>0 ? " • \(hidden) hidden":"")).font(.callout.weight(.medium)).foregroundStyle(hidden>0 ? Color.orange:Color.secondary)
+    }
+  }
+
+  func bulkBar() -> some View {
+    let pair=Pair(Int(first) ?? 0,Int(linked ? first:rest) ?? 0)
+    let targets=scope.filter{marked.contains($0.id) && canMark($0)}
+    return HStack(spacing:9){
+      Text("Bulk edit").font(.headline)
+      TextField("Initial",text:$first).frame(width:64).accessibilityLabel("Bulk initial")
+      Button {linked.toggle(); if !linked {rest=first}} label:{
+        Image(systemName:linked ? "link":"arrow.left.and.right").frame(width:19)
+      }.help(linked ? "Unlink layer temperatures":"Set both layers to the initial temperature")
+      TextField("Other",text:linked ? $first:$rest).frame(width:64).disabled(linked).accessibilityLabel("Bulk other")
+      Text("°C").foregroundStyle(.secondary)
+      Button("Fill selected"){setTemperatures(targets){_ in pair}}.disabled(!pair.valid || targets.isEmpty)
+        .help("Stage these values for every selected row, including hidden rows.")
+      Spacer()
+      Text("Selected").foregroundStyle(.secondary)
+      resetButtons(targets,"selected presets")
+    }.textFieldStyle(.roundedBorder).padding(12).background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:10))
+  }
+
+  func presetTitle(_ row:Line) -> String {
+    let parts=row.id.components(separatedBy:" @")
+    guard parts.count>1 else {return row.id}
+    return parts.dropFirst().joined(separator:" @").replacingOccurrences(of:"BBL ",with:"")
+  }
+
+  func tableRow(_ r:Line, leaf:Bool = false) -> some View {
+    let omitted=leaf && excluded.contains(r.key)
+    let locked=omitted || (!detail.isEmpty && !marked.contains(r.id) && !returnedToCurrent.contains(r.id))
+    let picked=marked.contains(r.id)
+    let draft=drafts[r.key]
+    let shared=r.profile.models.subtracting(selected).count
+    let invalid=draft != nil && draft?.value == nil
+    return HStack(spacing:8) {
+      Toggle("",isOn:Binding(get:{picked},set:{v in returnedToCurrent.remove(r.id); if v {marked.insert(r.id)} else {marked.remove(r.id)}}))
+        .labelsHidden().toggleStyle(.checkbox).frame(width:20).accessibilityLabel(r.id).disabled(omitted)
+      if leaf {
+        Image(systemName:"arrow.turn.down.right").foregroundStyle(.secondary)
+          .frame(width:62,alignment:.trailing)
+      }
+      VStack(alignment:.leading,spacing:2) {
+        Text(leaf ? presetTitle(r) : r.profile.title).fontWeight(.medium).lineLimit(1)
+        Text(r.profile.models.intersection(selected).sorted().map(short).joined(separator:", ")+"  ·  "+r.profile.nozzles+(shared>0 ? "  ·  +\(shared) shared":""))
+          .font(.caption).foregroundStyle(shared>0 ? Color.orange:Color.secondary).lineLimit(1)
+      }.frame(maxWidth:.infinity,alignment:.leading).help(r.id+"\n"+r.profile.machines.joined(separator:"\n"))
+      if !leaf {Text(r.profile.material).font(.callout).frame(width:65)}
+      if omitted {
+        Button("Include"){excluded.remove(r.key)}.controlSize(.small)
+          .help("Include this preset in type edits again")
+      }
+      Text(r.stock?.numbers ?? "—").foregroundStyle(.secondary).frame(width:102)
+      currentDisplay([r])
+      temperatureField([r],true,binding(r,true),r.id,leaf).disabled(locked)
+      temperatureField([r],false,binding(r,false),r.id,leaf).disabled(locked)
+      resetButtons([r],r.id).disabled(locked)
+    }.monospacedDigit().multilineTextAlignment(.center).textFieldStyle(.roundedBorder)
+    .padding(.horizontal,10).frame(height:46)
+    .background(invalid ? Color.red.opacity(0.13) : draft != nil ? mint.opacity(0.13) : picked ? Color.accentColor.opacity(0.07) : leaf ? Color.primary.opacity(0.035) : Color.clear)
+  }
+  func typeBinding(_ group:[Line],_ initial:Bool) -> Binding<String> {
+    Binding(get:{
+      let values = group.map { row -> String in
+        let input = drafts[row.key] ?? Input(row.current)
+        return initial ? input.a : input.b
+      }
+      return Set(values).count == 1 ? values[0] : ""
+    },set:{ text in
+      editRows(group) {row in
+        var input=drafts[row.key] ?? Input(row.current)
+        if initial {input.a=text} else {input.b=text}
+        return input
+      }
+    })
+  }
+
+  func summary(_ pairs:[Pair?]) -> some View {
+    let values=Set(pairs.map{$0?.numbers ?? "—"}).sorted()
+    let label=values.count == 1 ? values[0] : "Mixed"
+    return Text(label).help(values.joined(separator:"\n"))
+  }
+
+  @ViewBuilder func typeBranch(_ name:String,_ group:[Line]) -> some View {
+    let mixed=Set(group.map{$0.stock?.numbers ?? "—"}).count>1
+    typeRow(name,group,mixed,false)
+    Divider()
+    if mixed && !folded.contains(name) {
+      let children=Dictionary(grouping:group,by:{$0.subtype})
+      ForEach(children.keys.sorted(),id:\.self) { key in
+        if let child=children[key], let row=child.first {
+          let branch=name+"|"+key
+          typeRow(row.profile.title,child,false,true,branch:branch)
+          Divider()
+          if expandedSubtypes.contains(branch) {
+            ForEach(child) { preset in
+              tableRow(preset,leaf:true)
+              Divider()
+            }
+          }
+        }
+      }
+    }
+  }
+
+  func typeRow(_ type:String,_ group:[Line],_ mixed:Bool,_ child:Bool,branch:String = "") -> some View {
+    let expanded=child && expandedSubtypes.contains(branch)
+    let verb=child ? (expanded ? "Collapse " : "Expand ") : "Open "
+    let included=group.filter{!excluded.contains($0.key)}
+    let label=included.count==group.count ? "\(group.count) presets" : "\(included.count) of \(group.count) included"
+    let changed=group.filter{$0.changed}.count
+    let ids=Set(included.map(\.id))
+    let count=ids.intersection(marked).count
+    let edits=group.compactMap{drafts[$0.key]}
+    let invalid=edits.contains{$0.value == nil}
+    let full=count > 0 && count == ids.count
+    return HStack(spacing:8) {
+      Button {
+        if full {marked.subtract(ids)} else {marked.formUnion(ids)}
+      } label:{
+        Image(systemName:full ? "checkmark.square.fill" : count>0 ? "minus.square.fill":"square")
+          .foregroundStyle(count>0 ? mint : Color.secondary).font(.title3)
+      }.buttonStyle(.plain).disabled(ids.isEmpty).frame(width:20).accessibilityLabel((full ? "Deselect ":"Select ")+type)
+      HStack(spacing:5) {
+        if child {
+          Image(systemName:"arrow.turn.down.right").foregroundStyle(.secondary).frame(width:36)
+        } else if mixed {
+          Button {
+            if folded.contains(type) {folded.remove(type)} else {folded.insert(type)}
+          } label:{Image(systemName:folded.contains(type) ? "chevron.right":"chevron.down").frame(width:17)}
+            .buttonStyle(.plain).accessibilityLabel((folded.contains(type) ? "Expand ":"Collapse ")+type)
+        } else {Color.clear.frame(width:17,height:1)}
+        Button {
+          if !child {openPresets(type,group)}
+          else if expanded {expandedSubtypes.remove(branch)}
+          else {expandedSubtypes.insert(branch)}
+        } label:{
+          VStack(alignment:.leading,spacing:2){
+            HStack(spacing:5) {
+              Text(type).fontWeight(child ? .regular:.semibold).lineLimit(1)
+              Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption2).foregroundStyle(.secondary)
+              if changed>0 {Image(systemName:"diamond.fill").font(.caption2).foregroundStyle(.orange).help("\(changed) non-default presets")}
+            }
+            Text(label + (edits.isEmpty ? "" : "  ·  \(edits.count) edited")).font(.caption).foregroundStyle(.secondary)
+          }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(verb+type+" presets").help(verb+type+" presets")
+      }.frame(maxWidth:.infinity,alignment:.leading)
+      summary(group.map{$0.stock}).foregroundStyle(.secondary).frame(width:102)
+      currentDisplay(group)
+      temperatureField(included,true,typeBinding(included,true),type,true).disabled(included.isEmpty)
+      temperatureField(included,false,typeBinding(included,false),type,true).disabled(included.isEmpty)
+      resetButtons(included,type)
+    }.monospacedDigit().multilineTextAlignment(.center).textFieldStyle(.roundedBorder)
+      .padding(.horizontal,10).frame(height:50)
+      .background(invalid ? Color.red.opacity(0.13) : !edits.isEmpty ? mint.opacity(0.13) : count>0 ? Color.accentColor.opacity(0.07) : Color.clear)
+  }
+
+  func grid(_ shown:[Line],grouped:Bool) -> some View {
+    VStack(spacing:0) {
+      HStack(spacing:8) {
+        selectAllHeader
+        Text(grouped ? "Filament type" : "Filament preset").frame(maxWidth:.infinity,alignment:.leading)
+        if !grouped {Text("Type").frame(width:65)}
+        Text("Bambu default").frame(width:102)
+        Text("Current").frame(width:98)
+        Text("Initial").help("New initial layer temperature").frame(width:grouped ? 68:57)
+        Text("Other").help("New other layers temperature").frame(width:grouped ? 68:57)
+        Text("Reset both layers").frame(width:192)
+      }.font(.callout.weight(.semibold)).padding(.horizontal,10).frame(height:33).background(Color.primary.opacity(0.045))
+      Divider()
+      if shown.isEmpty {
+        Spacer()
+        Text(selected.isEmpty ? "Choose printers to start editing." : "No eligible presets match these filters.").foregroundStyle(.secondary)
+        Spacer()
+      } else {
+        ScrollView {
+          if grouped {
+            let groups=Dictionary(grouping:shown,by:{$0.profile.material})
+            LazyVStack(spacing:0) {
+              ForEach(groups.keys.sorted(),id:\.self) { type in
+                if let group=groups[type] {typeBranch(type,group)}
+              }
+            }
+          } else {
+            LazyVStack(spacing:0) {ForEach(shown) { r in tableRow(r); Divider() }}
+          }
+        }.id(plate)
+      }
+    }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.controlBackgroundColor))
+      .clipShape(RoundedRectangle(cornerRadius:9)).overlay(RoundedRectangle(cornerRadius:9).stroke(Color.secondary.opacity(0.2)))
+  }
+  func panel(_ c:Catalog) -> some View {
+    let types=Set(rows.map{$0.profile.material}).sorted()
+    let shown=rows.filter{search.isEmpty || (byType ? $0.profile.material : $0.keywords).localizedCaseInsensitiveContains(search)}
+    let invalid=drafts.values.filter{$0.value==nil}.count
+    let elsewhere=drafts.keys.filter{$0.plate != plate}.count
+    return VStack(spacing:12) {
+      filters(c,types)
+      selectionBar(shown)
+      bulkBar().disabled(rows.isEmpty)
+      grid(shown,grouped:byType)
+      legend
+      HStack {
+        VStack(alignment:.leading,spacing:3) {
+          if !drafts.isEmpty {
+            Text("\(drafts.count) unsaved edits • \(elsewhere) on other plates").fontWeight(.semibold)
+            if studioRunning {
+              Label("Quit Bambu Studio (⌘Q) to enable saving.",systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+          } else if !message.isEmpty {Text(message).fontWeight(.medium)}
+          Text(invalid>0 ? "\(invalid) invalid rows. Enter 1–120 °C." : "Review and save writes all pending edits. Back up now only copies installed files.").font(.caption).foregroundStyle(invalid>0 ? Color.red : Color.secondary)
+        }
+        Spacer()
+        Button("Discard edits") {discardEdits()} .disabled(drafts.isEmpty)
+        Button("Review and save…"){stage(c)}.keyboardShortcut("s",modifiers:.command).buttonStyle(.borderedProminent).tint(studioRunning ? Color.gray : mint).controlSize(.large)
+          .disabled(studioRunning || drafts.isEmpty || invalid>0)
+          .help(studioRunning ? "Quit Bambu Studio to enable saving." : "Review all pending edits before saving.")
+      }
+    }.padding(.horizontal,18).padding(.bottom,16)
+  }
+  func historyView(_ backups:[(URL,Snapshot)]) -> some View {
+    let locked = !drafts.isEmpty || !detail.isEmpty
+    return VStack(alignment: .leading, spacing: 14) {
+      Text("Backup history").font(.title2.bold())
+      Text(
+        "Manual restores replace later temperature edits across printers. Current files are backed up first. Quit Bambu Studio before restoring."
+      ).foregroundStyle(.secondary)
+      if locked {
+        Label(detail.isEmpty ? "Apply or discard pending edits to enable Restore." : "Close preset details and resolve any pending edits to enable Restore.",systemImage:"info.circle")
+          .font(.callout).foregroundStyle(.orange)
+      }
+      if let c=catalog, let source=factory {
+        DefaultsControl(catalog:c,factory:source,locked:locked) { plan in
+          history=nil
+          save(plan:plan,defaults:source)
+        }
+      } else {
+        Text("Bambu Studio defaults unavailable. Reload after locating the app.").foregroundStyle(.secondary)
+      }
+      Divider()
+      if backups.isEmpty {
+        Spacer()
+        Text("No backups for this folder yet.")
+        Spacer()
+      } else {
+        List(backups, id: \.0) { url, snap in
+          HStack {
+            VStack(alignment: .leading) {
+              Text(snap.purpose).fontWeight(.medium)
+              Text("\(snap.date.formatted()) • \(snap.originals.count) files").foregroundStyle(
+                .secondary)
+            }
+            Spacer()
+            Button("Restore…") {
+              let alert = NSAlert()
+              alert.messageText = snap.manual ? "Restore all system temperatures?" : "Restore \(snap.originals.count) files?"
+              alert.informativeText =
+                snap.manual ? "Replace later plate temperature changes across all printers with the values from \(snap.date.formatted()). A recovery backup will be made." : "Return the affected profiles to their state before \(snap.date.formatted())."
+              alert.addButton(withTitle: "Restore")
+              alert.addButton(withTitle: "Cancel")
+              if alert.runModal() == .alertFirstButtonReturn {
+                history = nil
+                save(restore: snap)
+              }
+            }.disabled(locked)
+          }.padding(.vertical, 4)
+        }
+      }
+      HStack {
+        Button("Show in Finder") { NSWorkspace.shared.open(vault.directory) }.disabled(
+          backups.isEmpty)
+        Spacer()
+        Button("Done") { history = nil }.keyboardShortcut(.cancelAction)
+      }
+    }.padding(22).frame(width: 625, height: 505)
+  }
+}
+private struct DefaultsControl:View {
+  let catalog:Catalog
+  let factory:Factory
+  let locked:Bool
+  let apply:(Plan)->Void
+  @State private var preview:DefaultRestore?
+  @State private var notice=""
+  var body:some View {
+    VStack(alignment:.leading,spacing:6) {
+      HStack {
+        Text("Bambu defaults").font(.headline)
+        Spacer()
+        Button("Restore All Bambu Defaults…") {
+          do {preview=try DefaultRestore(catalog,factory:factory)}
+          catch {notice=error.localizedDescription}
+        }.disabled(locked)
+      }
+      Text("Reset both layer temperatures across all printers and plates, regardless of filters. Skips CF, GF, support, unsupported and unmatched presets. User presets stay unchanged.")
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+    }.padding(12).background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
+    .sheet(item:$preview){ item in
+      Review(plan:item.plan,factory:factory,cancel:{preview=nil},apply:{
+        preview=nil
+        apply(item.plan)
+      },resetInfo:item)
+    }
+    .alert("Bambu defaults",isPresented:Binding(get:{!notice.isEmpty},set:{if !$0 {notice=""}})){
+      Button("OK"){notice=""}
+    } message:{Text(notice)}
+  }
+}
+
+struct Review: View {
+  let plan: Plan
+  let factory:Factory?
+  let cancel: () -> Void
+  let apply: () -> Void
+  var resetInfo:DefaultRestore? = nil
+  @State private var accepted = false
+  @State private var running = !studioClosed()
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      if let resetInfo {
+        Text("Restore Bambu defaults in \(plan.edits.count) files?").font(.title2.bold())
+        Text("All printers and plates  ·  Bundled catalog \(resetInfo.version)  ·  \(resetInfo.unmatched) unmatched combinations skipped")
+        Text("Only plate temperatures change. Undo from Backups → Before restoring Bambu defaults.").font(.callout)
+      } else {
+        Text("Review \(plan.edits.count) file changes").font(.title2.bold())
+        Text(plan.summary + " • " + plan.selected.sorted().map(short).joined(separator: ", "))
+          .fontWeight(.medium)
+      }
+      Text(
+        "Initial layer / other layers • \(plan.effects.count) plate/preset changes, including \(plan.effects.filter{!$0.direct}.count) inherited"
+      ).foregroundStyle(.secondary)
+      if !plan.extra.isEmpty {
+        Label(
+          "Also affects " + plan.extra.map(short).joined(separator: ", "),
+          systemImage: "exclamationmark.triangle.fill"
+        ).foregroundStyle(.orange)
+      }
+      List(plan.effects) { item in
+        HStack {
+          VStack(alignment: .leading) {
+            Text(item.profile.id).lineLimit(1).truncationMode(.middle)
+            Text(
+              item.plate.name + " • " + (item.direct ? "Direct" : "Inherited") + " • "
+                + item.profile.models.sorted().map(short).joined(separator: ", ")
+            ).font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer()
+          VStack(alignment:.trailing) {
+            let stock=factory?.value(item.profile,item.plate)
+            HStack(spacing:5) {
+              PairDisplay(value:item.old,stock:stock)
+              Text("→")
+              PairDisplay(value:item.new,stock:stock,previous:item.old)
+              Text("°C")
+            }
+            Text("Bambu default  "+(factory?.value(item.profile,item.plate)?.label ?? "—")).font(.caption).foregroundStyle(.secondary)
+          }
+        }.padding(.vertical, 3)
+      }
+      Text(
+        "Quit Bambu Studio first. Check printer, material and plate limits. User presets and projects can override these values. Studio updates may reset them."
+      ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if running {
+        Label("Saving blocked. Quit Bambu Studio with ⌘Q. This window will update automatically.",systemImage:"exclamationmark.triangle.fill")
+          .foregroundStyle(.orange).fontWeight(.semibold)
+      }
+      Toggle("I reviewed the temperatures and all affected printers.", isOn: $accepted)
+      HStack {
+        Spacer()
+        Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        Button(resetInfo == nil ? "Back up and save" : "Back up and restore defaults", action: apply).buttonStyle(.borderedProminent).tint(mint)
+          .disabled(!accepted || running)
+      }.controlSize(.large)
+    }.padding(22).frame(width: 775, height: 585)
+      .onReceive(Timer.publish(every:1,on:.main,in:.common).autoconnect()) { _ in
+        running = !studioClosed()
+      }
+  }
+}
