@@ -2,7 +2,9 @@
 
 A native macOS utility for changing build plate temperatures across Bambu Studio filament presets. Pick printers, compare current temperatures with Bambu defaults, and stage edits to multiple materials and plates in one table. No duplicate filament names. No account, cloud service or printer connection needed.
 
-**Preview release · macOS 13 or later · Apple silicon and Intel**
+**[Download PlateTemps 0.8.3 for Mac](https://github.com/halfdome/PlateTemps/releases/download/v0.8.3/PlateTemps-0.8.3-macOS.zip)** · [Release notes](https://github.com/halfdome/PlateTemps/releases/tag/v0.8.3)
+
+Preview release · macOS 13 or later · Apple silicon and Intel
 
 > **Before you edit**
 > This unofficial utility changes system filament and printer model files shared by Bambu Studio projects. PlateTemps backs up each batch before applying it. Review inherited changes and check the sliced temperatures before printing. Studio profile updates can replace your changes.
