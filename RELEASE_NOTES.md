@@ -1,4 +1,4 @@
-# PlateTemps 0.5.4 · macOS preview
+# PlateTemps 0.5.5 · macOS preview
 
 Edit build plate temperatures across Bambu Studio filament presets on macOS 13 or later. The universal app supports Apple silicon and Intel.
 

@@ -706,25 +706,18 @@ struct Editor: View {
     let locked=omitted || (!detail.isEmpty && !marked.contains(r.id) && !returnedToCurrent.contains(r.id))
     let picked=marked.contains(r.id)
     let draft=drafts[r.key]
-    let shared=r.profile.models.subtracting(selected).count
-    let invalid=draft != nil && draft?.value == nil
+    let background:Color
+    if let draft {background = draft.value == nil ? Color.red.opacity(0.13) : mint.opacity(0.13)}
+    else if picked {background = Color.accentColor.opacity(0.07)}
+    else {background = leaf ? Color.primary.opacity(0.035) : Color.clear}
+    let check=Binding<Bool>(get:{picked},set:{ value in
+      returnedToCurrent.remove(r.id)
+      if value {marked.insert(r.id)} else {marked.remove(r.id)}
+    })
     return HStack(spacing:8) {
-      Toggle("",isOn:Binding(get:{picked},set:{v in returnedToCurrent.remove(r.id); if v {marked.insert(r.id)} else {marked.remove(r.id)}}))
+      Toggle("",isOn:check)
         .labelsHidden().toggleStyle(.checkbox).frame(width:20).accessibilityLabel(r.id).disabled(omitted)
-      if leaf {
-        Image(systemName:"arrow.turn.down.right").foregroundStyle(.secondary)
-          .frame(width:62,alignment:.trailing)
-      }
-      VStack(alignment:.leading,spacing:2) {
-        Text(leaf ? presetTitle(r) : r.profile.title).fontWeight(.medium).lineLimit(1)
-        Text(r.profile.models.intersection(selected).sorted().map(short).joined(separator:", ")+"  ·  "+r.profile.nozzles+(shared>0 ? "  ·  +\(shared) shared":""))
-          .font(.caption).foregroundStyle(shared>0 ? Color.orange:Color.secondary).lineLimit(1)
-      }.frame(maxWidth:.infinity,alignment:.leading).help(r.id+"\n"+r.profile.machines.joined(separator:"\n"))
-      if !leaf {Text(r.profile.material).font(.callout).frame(width:65)}
-      if omitted {
-        Button("Include"){excluded.remove(r.key)}.controlSize(.small)
-          .help("Include this preset in type edits again")
-      }
+      presetName(r,leaf:leaf,omitted:omitted)
       Text(r.stock?.numbers ?? "—").foregroundStyle(.secondary).frame(width:102)
       currentDisplay([r])
       temperatureField([r],true,binding(r,true),r.id,leaf).disabled(locked)
@@ -732,8 +725,30 @@ struct Editor: View {
       resetButtons([r],r.id).disabled(locked)
     }.monospacedDigit().multilineTextAlignment(.center).textFieldStyle(.roundedBorder)
     .padding(.horizontal,10).frame(height:46)
-    .background(invalid ? Color.red.opacity(0.13) : draft != nil ? mint.opacity(0.13) : picked ? Color.accentColor.opacity(0.07) : leaf ? Color.primary.opacity(0.035) : Color.clear)
+    .background(background)
   }
+
+  @ViewBuilder func presetName(_ r:Line,leaf:Bool,omitted:Bool) -> some View {
+      let shared=r.profile.models.subtracting(selected).count
+      let printers=r.profile.models.intersection(selected).sorted().map(short).joined(separator:", ")
+      let suffix=shared>0 ? "  ·  +\(shared) shared":""
+      let description=printers+"  ·  "+r.profile.nozzles+suffix
+      if leaf {
+        Image(systemName:"arrow.turn.down.right").foregroundStyle(.secondary)
+          .frame(width:62,alignment:.trailing)
+      }
+      VStack(alignment:.leading,spacing:2) {
+        Text(leaf ? presetTitle(r) : r.profile.title).fontWeight(.medium).lineLimit(1)
+        Text(description)
+          .font(.caption).foregroundStyle(shared>0 ? Color.orange:Color.secondary).lineLimit(1)
+      }.frame(maxWidth:.infinity,alignment:.leading).help(r.id+"\n"+r.profile.machines.joined(separator:"\n"))
+      if !leaf {Text(r.profile.material).font(.callout).frame(width:65)}
+      if omitted {
+        Button("Include"){excluded.remove(r.key)}.controlSize(.small)
+          .help("Include this preset in type edits again")
+      }
+  }
+
   func typeBinding(_ group:[Line],_ initial:Bool) -> Binding<String> {
     Binding(get:{
       let values = group.map { row -> String in
