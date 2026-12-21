@@ -218,7 +218,7 @@ let edited=try Catalog(base)
     try vault.apply(action,to:input,idle:{true})
     let restored=try Catalog(input.root)
     for surface in Plate.choices {
-      for profile in restored.eligible(Set(restored.models),surface) {
+      for profile in restored.eligible(Set(restored.models),surface) where !profile.custom {
         let expected=source.value(profile,surface) ?? input.profiles[profile.id]!.temperatures(surface)
         precondition(profile.temperatures(surface)==expected)
       }
@@ -250,14 +250,36 @@ if CommandLine.arguments.contains("--installed") {
   let bundled=try Factory(URL(fileURLWithPath:"/Applications/BambuStudio.app/Contents/Resources/profiles"))
 
   let installed = try Catalog(Catalog.standard)
-  let copy = temp.appendingPathComponent("mirror")
+  let folder = temp.appendingPathComponent("mirror")
+  let copy = folder.appendingPathComponent("system")
+  try fm.createDirectory(at:copy,withIntermediateDirectories:true)
+  let accounts = Set(installed.files.keys.filter{$0.hasPrefix("user/")}.map{String($0.split(separator:"/")[1])})
+  if let account = accounts.first {
+    try JSONSerialization.data(withJSONObject:["app":["preset_folder":account]]).write(to:folder.appendingPathComponent("BambuStudio.conf"))
+  }
   for (path, data) in installed.files {
-    let file = copy.appendingPathComponent(path)
+    let file = (path.hasPrefix("user/") ? folder : copy).appendingPathComponent(path)
     try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: file)
   }
   let mirror = try Catalog(copy)
 
+  precondition(mirror.files == installed.files)
+  let custom = mirror.visible.filter{$0.custom}
+  print("Custom presets",custom.count)
+  let surface = Plate.choices.last!
+  let sunlu = mirror.eligible(Set(mirror.models),surface).filter{$0.custom && $0.title.contains("SUNLU HTPLA")}
+  if !sunlu.isEmpty {
+    let plan = try Plan(mirror,plate:surface,models:Set(mirror.models),choices:Dictionary(uniqueKeysWithValues:sunlu.map{($0.id,Pair(47,48))}))
+    precondition(plan.edits.keys.allSatisfy{$0.hasPrefix("user/")})
+    try vault.apply(plan,to:mirror,idle:{true})
+    let saved = try Catalog(copy)
+    try plan.verifySaved(in:saved)
+    try vault.undo(vault.snapshots(for:copy)[0].1,in:saved,idle:{true})
+    let undone = try Catalog(copy)
+    precondition(undone.files == mirror.files)
+    print("PASS SUNLU HTPLA effect edit and exact undo",sunlu.count)
+  }
   let hasOverrides = Plate.choices.contains { surface in
     mirror.eligible(Set(mirror.models),surface).contains { profile in
       guard let stock=bundled.value(profile,surface) else {return false}
@@ -265,6 +287,7 @@ if CommandLine.arguments.contains("--installed") {
     }
   }
   if hasOverrides {
+    do {
     let input=mirror
     let source=bundled
     let preview=try DefaultRestore(input,factory:source)
@@ -273,7 +296,7 @@ if CommandLine.arguments.contains("--installed") {
     try vault.apply(action,to:input,idle:{true})
     let restored=try Catalog(input.root)
     for surface in Plate.choices {
-      for profile in restored.eligible(Set(restored.models),surface) {
+      for profile in restored.eligible(Set(restored.models),surface) where !profile.custom {
         let expected=source.value(profile,surface) ?? input.profiles[profile.id]!.temperatures(surface)
         precondition(profile.temperatures(surface)==expected)
       }
@@ -284,6 +307,11 @@ if CommandLine.arguments.contains("--installed") {
     let undone=try Catalog(input.root)
     precondition(undone.files==input.files)
     print("PASS • global defaults and byte-exact undo",action.edits.count,"files",action.effects.count,"changes",preview.unmatched,"unmatched")
+    } catch let error as Problem where error.localizedDescription.hasPrefix("Restore stopped. A preset outside") {
+      let unchanged = try Catalog(copy)
+      precondition(unchanged.files == mirror.files)
+      print("Blocked unsafe global restore:", error.localizedDescription)
+    }
   }
   let count=try vault.backup(mirror)
   print("Manual snapshot verified",count)

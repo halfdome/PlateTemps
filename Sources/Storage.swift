@@ -48,7 +48,7 @@ struct Vault {
     guard flock(fd,LOCK_EX | LOCK_NB)==0 else {throw Problem("An update is running.")}
     let fresh=try Catalog(catalog.root)
     guard fresh.files==catalog.files else {throw Problem("Profiles changed on disk. Reload before taking a backup.")}
-    let files=fresh.files.filter{$0.key.hasPrefix("BBL/filament/") || fresh.machinePaths.values.contains($0.key)}
+    let files=fresh.files.filter{$0.key.hasPrefix("BBL/filament/") || $0.key.hasPrefix("user/") || fresh.machinePaths.values.contains($0.key)}
     guard !files.isEmpty else {throw Problem("No system filaments were found.")}
     _ = try persist(Snapshot(folder:catalog.root.path,date:Date(),purpose:"Manual • Temperatures and virtual plates", originals:files,replacements:[:],version:catalog.version))
     return files.count
@@ -72,7 +72,8 @@ struct Vault {
     if snap.manual {
       let paths = Set(catalog.files.keys.filter{$0.hasPrefix("BBL/filament/")})
       let saved = Set(snap.originals.keys)
-      guard saved == paths || saved == paths.union(catalog.machinePaths.values) else {throw Problem("The system filament list has changed. Restore stopped.")}
+      let all = paths.union(catalog.machinePaths.values)
+      guard saved == paths || saved == all || saved == all.union(catalog.files.keys.filter{$0.hasPrefix("user/")}) else {throw Problem("The filament list has changed. Restore stopped.")}
     }
     for (path, value) in snap.replacements {
       guard catalog.files[path] == value || catalog.files[path] == snap.originals[path] else {

@@ -41,7 +41,8 @@ struct Profile: Identifiable {
   let machines: [String]
   let material: String
   var title: String { id.components(separatedBy: " @").first ?? id }
-  var selectable: Bool { !models.isEmpty && (raw["instantiation"] as? String) == "true" }
+  var custom: Bool { path.hasPrefix("user/") }
+  var selectable: Bool { !models.isEmpty && (custom || (raw["instantiation"] as? String) == "true") }
   var nozzles: String {
     let values = machines.compactMap { preset in
       preset.split(separator: " ").first { Double($0) != nil }.map(String.init)
@@ -49,11 +50,15 @@ struct Profile: Identifiable {
     return Set(values).sorted().joined(separator: ", ") + " mm"
   }
   var protected: Bool {
+    if (effective["filament_is_support"] as? [String])?.first == "1" && custom { return true }
     let name = (title + " " + material + " ").lowercased()
     return ["support", "-cf", "-rcf", "-gf", "carbon fiber", "glass fiber", " cf ", " gf "].contains
     { name.contains($0) }
   }
   func temperatures(_ plate: Plate) -> Pair? {
+    if custom && plate.id == "effect" && plate.keys.allSatisfy({effective[$0] == nil}) {
+      return Pair(0,0) // Display only. Saving always requires two valid values.
+    }
     let nums = plate.keys.compactMap { key -> Int? in
       guard let strings = effective[key] as? [String], strings.count == 1 else { return nil }
       return Int(strings[0])
@@ -69,7 +74,13 @@ func checkedPath(_ root: URL, _ relative: String) throws -> URL {
   guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
     relative.hasSuffix(".json")
   else { throw Problem("Invalid profile path: " + relative) }
-  let base = root.standardizedFileURL.resolvingSymlinksInPath()
+  let user = parts.first == "user"
+  if user {
+    guard root.lastPathComponent == "system", (parts.count == 4 || (parts.count == 5 && parts[3] == "base")),
+      parts[2] == "filament", parts[1] == "default" || parts[1].allSatisfy({$0.isNumber})
+    else { throw Problem("Invalid custom preset path") }
+  }
+  let base = (user ? root.deletingLastPathComponent() : root).standardizedFileURL.resolvingSymlinksInPath()
   var result = base
   for part in parts {
     result.appendPathComponent(part)
@@ -159,7 +170,10 @@ struct Catalog {
       guard let (path, obj) = raw[name], !chain.contains(name), chain.count < 64 else {
         throw Problem("Missing or circular parent: " + name)
       }
-      let parent = obj["inherits"] as? String
+      var parent = obj["inherits"] as? String
+      if path.hasPrefix("user/"), let source = parent, !source.isEmpty, raw["Custom · " + source] != nil {
+        parent = "Custom · " + source
+      }
       var effective = JSON()
       if let parent, !parent.isEmpty {
         effective = try resolve(parent, chain.union([name])).effective
@@ -183,6 +197,38 @@ struct Catalog {
       return record
     }
     for name in raw.keys { _ = try resolve(name, []) }
+    // Only the active Studio account, never the factory bundle or an unrelated user directory.
+    let studio = root.deletingLastPathComponent()
+    if !readOnly, root.lastPathComponent == "system",
+       let data = try? Data(contentsOf:studio.appendingPathComponent("BambuStudio.conf")),
+       let config = try? JSONSerialization.jsonObject(with:data) as? JSON,
+       let app = config["app"] as? JSON, let account = app["preset_folder"] as? String,
+       !account.isEmpty, account == "default" || account.allSatisfy({$0.isNumber}) {
+      var candidates = [String:[(String,JSON,Data)]]()
+      for suffix in ["filament","filament/base"] {
+        let folder = "user/" + account + "/" + suffix
+        let dir = studio.appendingPathComponent(folder)
+        guard dir.resolvingSymlinksInPath().path == dir.path,
+              let names = try? FileManager.default.contentsOfDirectory(atPath:dir.path) else {continue}
+        for file in names where file.hasSuffix(".json") && !file.hasPrefix(".") {
+          let path = folder + "/" + file
+          guard let url = try? checkedPath(root,path),
+                (try? url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile) == true,
+                let bytes = try? Data(contentsOf:url),
+                let obj = try? JSONSerialization.jsonObject(with:bytes) as? JSON,
+                obj["from"] as? String == "User", let name = obj["name"] as? String, !name.isEmpty else {continue}
+          candidates["Custom · " + name,default:[]].append((path,obj,bytes))
+        }
+      }
+      for (id,values) in candidates where values.count == 1 && raw[id] == nil {
+        let (path,obj,bytes) = values[0]
+        files[path] = bytes
+        raw[id] = (path,obj)
+      }
+      for id in candidates.keys { _ = try? resolve(id,[]) }
+      let loaded = Set(result.values.map(\.path))
+      files = files.filter { !$0.key.hasPrefix("user/") || loaded.contains($0.key) }
+    }
     self.root = root
     self.files = files
     self.profiles = result
@@ -212,7 +258,7 @@ struct Factory {
   let catalog: Catalog
   init(_ location: URL) throws { catalog = try Catalog(location, readOnly: true) }
   func value(_ p:Profile, _ plate:Plate) -> Pair? {
-    guard let match = catalog.profiles[p.id], match.selectable,
+    guard !p.custom, let match = catalog.profiles[p.id], match.selectable,
           match.material == p.material, !Set(match.machines).isDisjoint(with:p.machines),
           !match.models.isDisjoint(with:p.models) else {return nil}
     return match.temperatures(plate)
@@ -374,7 +420,7 @@ struct DefaultRestore:Identifiable {
     var missing=0
     var matched=0
     for plate in Plate.choices {
-      for row in catalog.eligible(models,plate) {
+      for row in catalog.eligible(models,plate) where !row.custom {
         guard let stock=factory.value(row,plate) else {missing+=1; continue}
         matched+=1
         if stock != row.temperatures(plate) {batch[plate,default:[:]][row.id]=stock}
@@ -386,6 +432,7 @@ struct DefaultRestore:Identifiable {
     }
     let result=try Plan(catalog,models:models,batch:batch)
     for effect in result.effects {
+      if effect.profile.custom && !effect.direct {continue}
       guard batch[effect.plate]?[effect.profile.id] == effect.new else {
         throw Problem("Restore stopped. A preset outside the matching defaults would inherit a change: "+effect.profile.id)
       }

@@ -26,12 +26,12 @@ private func studioClosed() -> Bool {
   }
 }
 
-extension Pair { var numbers:String {"\(first) / \(rest)"} }
+extension Pair { var numbers:String {valid ? "\(first) / \(rest)" : "Unset"} }
 struct Cell:Hashable {let plate:Plate;let name:String}
 struct Input {
   var a:String
   var b:String
-  init(_ p:Pair){a=String(p.first);b=String(p.rest)}
+  init(_ p:Pair){a=p.valid ? String(p.first):"";b=p.valid ? String(p.rest):""}
   var value:Pair? {
     let pair=Pair(Int(a) ?? 0,Int(b) ?? 0)
     return pair.valid ? pair:nil
@@ -87,9 +87,9 @@ private struct PairDisplay:View {
   }
   var body:some View {
     HStack(spacing:1) {
-      TemperatureBadge(text:String(value.first),mark:mark(true))
+      TemperatureBadge(text:value.valid ? String(value.first) : "–",mark:mark(true))
       Text("/").foregroundStyle(.secondary)
-      TemperatureBadge(text:String(value.rest),mark:mark(false))
+      TemperatureBadge(text:value.valid ? String(value.rest) : "–",mark:mark(false))
     }.monospacedDigit().fixedSize()
   }
 }
@@ -256,7 +256,7 @@ struct Editor: View {
             workflow
             Divider()
             Text("Initial is the first layer. Other covers all remaining layers. Select rows and open Bulk edit to fill several at once.")
-            Text("Only system presets are edited. Support, CF, GF and unsupported combinations are excluded.").foregroundStyle(.secondary)
+            Text("Includes system and active-account custom presets. Search Custom to filter. A dash means no saved value. Support, CF, GF and unsupported combinations are excluded.").foregroundStyle(.secondary)
             Divider()
             Toggle("Show notice when enabling 3D Effect Plate", isOn:Binding(
               get:{ !hideEffectNotice }, set:{ hideEffectNotice = !$0 }
@@ -430,7 +430,7 @@ struct Editor: View {
           .frame(width: 36, height: 36).background(actionColor, in: RoundedRectangle(cornerRadius: 10))
         VStack(alignment: .leading) {
           Text("PlateTemps").font(.headline)
-          Text("v0.8.3 · Preview").font(.caption).foregroundStyle(.secondary)
+          Text("v0.8.4 · Preview").font(.caption).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 8)
       HStack {
@@ -552,7 +552,7 @@ struct Editor: View {
     var ignored=excluded
     for row in targets {
       guard let input=value(row) else {continue}
-      if input.value == row.current {
+      if input.value == row.current || (!row.current.valid && input.a.isEmpty && input.b.isEmpty) {
         guard copy.removeValue(forKey:row.key) != nil else {continue}
         selection.remove(row.id)
         if !detail.isEmpty {returned.insert(row.id)}
@@ -778,9 +778,9 @@ struct Editor: View {
           .accessibilityLabel("Non-default temperature").help("Installed temperature differs from Bambu default")
       }
       if uniform, let r=group.first {
-        TemperatureBadge(text:String(r.current.first),mark:firstDiff ? .installed:.neutral)
+        TemperatureBadge(text:r.current.valid ? String(r.current.first) : "–",mark:firstDiff ? .installed:.neutral)
         Text("/").foregroundStyle(.secondary)
-        TemperatureBadge(text:String(r.current.rest),mark:restDiff ? .installed:.neutral)
+        TemperatureBadge(text:r.current.valid ? String(r.current.rest) : "–",mark:restDiff ? .installed:.neutral)
       } else {
         summary(group.map{$0.current}).padding(3)
           .background(changed ? Color.orange.opacity(0.24):Color.clear,in:RoundedRectangle(cornerRadius:4))
@@ -1193,7 +1193,7 @@ private struct DefaultsControl:View {
           catch {notice=error.localizedDescription}
         }.disabled(locked)
       }
-      Text("Reset both layer temperatures across all printers and plates, regardless of filters. Skips CF, GF, support, unsupported and unmatched presets. User presets stay unchanged.")
+      Text("Reset both layer temperatures across all printers and plates, regardless of filters. Skips CF, GF, support, unsupported and unmatched presets. Custom files are skipped. Inherited values may change.")
         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
     }.padding(12).background(mint.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
     .sheet(item:$preview){ item in
@@ -1264,7 +1264,7 @@ struct Review: View {
         }
       }
       Text(
-        "Check plate and material limits. Projects and user presets can override these settings. Studio updates may reset them."
+        "Check plate and material limits. Projects and Studio sync may override these settings. Studio updates may reset them."
       ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if running {
         Label("Quit Bambu Studio with ⌘Q to apply. This window will update automatically.",systemImage:"exclamationmark.triangle.fill")

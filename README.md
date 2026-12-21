@@ -2,12 +2,18 @@
 
 A native macOS utility for changing build plate temperatures across Bambu Studio filament presets. Pick printers, compare current temperatures with Bambu defaults, and stage edits to multiple materials and plates in one table. No duplicate filament names. No account, cloud service or printer connection needed.
 
-**[Download PlateTemps 0.8.3 for Mac](https://github.com/halfdome/PlateTemps/releases/download/v0.8.3/PlateTemps-0.8.3-macOS.zip)** · [Release notes](https://github.com/halfdome/PlateTemps/releases/tag/v0.8.3)
+**[Download PlateTemps 0.8.4 for Mac](https://github.com/halfdome/PlateTemps/releases/download/v0.8.4/PlateTemps-0.8.4-macOS.zip)** · [Release notes](RELEASE_NOTES.md)
 
 Preview release · macOS 13 or later · Apple silicon and Intel
 
 > **Before you edit**
-> This unofficial utility changes system filament and printer model files shared by Bambu Studio projects. PlateTemps backs up each batch before applying it. Review inherited changes and check the sliced temperatures before printing. Studio profile updates can replace your changes.
+> This unofficial utility changes system and custom filament and printer model files shared by Bambu Studio projects. PlateTemps backs up each batch before applying it. Review inherited changes and check the sliced temperatures before printing. Studio profile updates can replace your changes.
+
+## Custom filaments
+
+Select **Group by → Presets** and search **Custom** or a name such as **SUNLU HTPLA**. The filament type view includes eligible custom rows in bulk edits. Review the affected presets before saving. To apply temperatures you set before this update, enter them again for the desired presets.
+
+PlateTemps reads the active preset folder from BambuStudio.conf next to the system directory. It loads user JSON files in `user/<account>/filament` and its base subfolder. Unresolved presets, symlinks and unknown printers are skipped. For a missing 3D Effect Plate pair, enter both temperatures. An empty Bambu default means no bundled match. Changes are local and Studio sync can overwrite them. Use the pre-edit backup to recover custom values.
 
 ## Install
 
@@ -61,19 +67,19 @@ The read-only source is the BBL catalog bundled inside Bambu Studio on this Mac.
 - The app edits the existing BBL filament and machine model JSON files in `~/Library/Application Support/BambuStudio/system`. The folder button can point to a copy of that system folder for testing. It does not edit the app bundle, project files, machine G-code or firmware.
 - Supports SuperTack, Textured PEI, Smooth PEI / High Temp, Engineering, Cool Plate and 3D Effect Plate where allowed by the printer catalog. It cannot add new plate identities. A zero or missing temperature is treated as unavailable.
 - All nozzle sizes are included. One preset can cover several nozzles or printers. Editing that preset changes all of them. Review also lists additional system presets inheriting those values. If another model must stay unchanged, cancel and use **Use Current** on the shared rows. Clearing a checkbox in the main editor leaves pending edits intact.
-- Support and common CF/GF filament names are filtered out. Filament naming varies. Always review the list. User presets and 3MF projects can inherit or override system values. They are outside the system preview.
+- Support and common CF/GF filament names are filtered out. Filament naming varies. Always review the list. Project overrides remain outside the preview.
 - Entries are whole numbers from 1 to 120 °C. This is a format check. Confirm the safe operating range for your specific plate, filament and printer. PlateTemps cannot validate physical compatibility or guarantee adhesion.
 - Bambu Studio may replace system presets on update. Reload the catalog and review changes again after updates. Direct system preset editing is unofficial.
 
 ## Backups and recovery
 
-**… → Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including inherited base files and printer model JSON. No selection or pending edit is required. The snapshot excludes pending drafts, personal presets, project files and device settings. Manual restore replaces later virtual plate and temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
+**… → Back up now** takes a verified snapshot of the entire installed BBL system filament catalog, including loaded custom presets, inherited base files and printer model JSON. No selection or pending edit is required. The snapshot excludes pending drafts, project files and device settings. Manual restore replaces later virtual plate and temperature changes for the entire catalog. It stops if catalog membership, version, base profiles or unrelated settings conflict. The current state is saved before restoring.
 
 **Backups** lists local snapshots for the selected folder. Choose **Restore** to restore a batch. Each restore first saves a fresh snapshot. Automatic batch restores stop on conflicting changes or catalog version mismatches. If several batches touch the same files, restore the most recent batch first.
 
 ### Restore all Bambu defaults
 
-Open **Backups → Restore default temperatures…** even if no snapshot exists. Review all differences, quit Studio, check the confirmation box and choose **Back up and restore defaults**. This compares both plate temperatures for every eligible system preset across all printers and plates to the catalog bundled with Studio. Printer selections, search and row exclusions do not limit this operation. CF, GF, support, unsupported combinations and missing matches are skipped. The preview stops if an excluded or unmatched preset would inherit a change. User presets, projects and unrelated settings stay unchanged. Use **Backups → Before restoring Bambu defaults → Restore…** to undo the operation.
+Open **Backups → Restore default temperatures…** even if no snapshot exists. Review all differences, quit Studio, check the confirmation box and choose **Back up and restore defaults**. This compares both plate temperatures for every eligible system preset across all printers and plates to the catalog bundled with Studio. Printer selections, search and row exclusions do not limit this operation. CF, GF, support, unsupported combinations and missing matches are skipped. The preview stops if an excluded or unmatched preset would inherit a change. Custom files are skipped, but their inherited values can change. Review inherited effects before applying. Use **Backups → Before restoring Bambu defaults → Restore…** to undo the operation.
 
 You can browse **Backups** while editing. Close preset details and apply or discard pending edits before restoring. Snapshots live in `~/Library/Application Support/PlateTemps/Backups`. Each JSON .backup contains base64-encoded original and replacement bytes. Keep these private. Each file replacement is atomic. If a batch fails the app attempts to roll back its own changes. An interruption such as a power loss can leave a partially applied batch. Reopen PlateTemps and restore that batch before starting Studio. Keep a separate copy of important profiles.
 
