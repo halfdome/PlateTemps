@@ -2,12 +2,63 @@
 
 A native macOS utility for changing build plate temperatures across Bambu Studio filament presets. Pick printers, compare current temperatures with Bambu defaults, and stage edits to multiple materials and plates in one table. No duplicate filament names. No account, cloud service or printer connection needed.
 
-**[Download PlateTemps 0.8.4 for Mac](https://github.com/halfdome/PlateTemps/releases/download/v0.8.4/PlateTemps-0.8.4-macOS.zip)** · [Release notes](RELEASE_NOTES.md)
+**[Download PlateTemps 0.8.4 for Mac](https://github.com/halfdome/PlateTemps/releases/download/v0.8.4/PlateTemps-0.8.4-macOS.zip)** · [Visual quick start](#your-first-temperature-change) · [Release notes](https://github.com/halfdome/PlateTemps/releases/tag/v0.8.4)
 
 Preview release · macOS 13 or later · Apple silicon and Intel
 
 > **Before you edit**
 > This unofficial utility changes system and custom filament and printer model files shared by Bambu Studio projects. PlateTemps backs up each batch before applying it. Review inherited changes and check the sliced temperatures before printing. Studio profile updates can replace your changes.
+
+## Install
+
+Download the ZIP ending in `-macOS.zip` from [GitHub Releases](https://github.com/halfdome/PlateTemps/releases). Extract it and open PlateTemps. The prebuilt preview is ad-hoc signed and has no Apple notarization. macOS may block downloaded builds. If you prefer, build from reviewed source using the instructions below.
+
+## Your first temperature change
+
+Open Bambu Studio once to finish printer setup. You can keep it open while you prepare changes in PlateTemps. The temperatures shown below are examples. Check the recommendations for your plate and filament.
+
+### 1. Choose your printer and plate
+
+Select your printer on the left. If the plate already appears in Bambu Studio, go straight to **Temperature settings** and select it under **Build plate**.
+
+For a hidden plate, open **Virtual plates**, enable a compatible slot, give it a name you recognize and click **Set temps →**. In this X1 Carbon example, PlateTemps calls the **3D Effect Plate** slot **BIQU Cool Print Plate**.
+
+![X1 Carbon virtual plate with a custom name and the Set temps button](docs/images/05-X1C-Virtual-Plate.png)
+
+### 2. Pick the right presets
+
+| What you want to change | Where to go |
+| --- | --- |
+| One custom filament | Choose **Group by → Presets**, search for its name, such as **SUNLU HTPLA**, and check the nozzle size. |
+| A whole material | Choose **Group by → Filament types**. Expand the arrow beside PLA or PETG to inspect the presets in the tree. Eligible custom presets are included. |
+| Several rows at once | Select the rows, open **Bulk edit**, enter temperatures and click **Fill selected**. |
+
+**Initial** sets the first layer. **Other** sets later layers. Use the link button to keep both equal. **Use Current** discards a draft edit. **Use Default** needs a matching Bambu factory preset.
+
+![Bulk edit showing separate first and later layer fields and selected PLA and PETG rows](docs/images/04-X1C-Bulk-Edit.png)
+
+### 3. Review, apply and verify
+
+Click **Review changes…**. Check **Also affects** for other printers that share a preset. If the list looks wrong, choose **Back to editing**.
+
+![Review showing additional affected printers, old and new temperatures, and the backup confirmation](docs/images/06-X1C-Review-and-Backup.png)
+
+Quit Bambu Studio with **⌘Q**, check the confirmation box and click **Back up and apply**. Wait for **Saved and verified**. Reopen Studio, select the original plate name and check the sliced bed temperatures before printing. To undo the batch, quit Studio and choose **Backups → Restore…**.
+
+<details>
+<summary>Why does the plate name look different in Bambu Studio?</summary>
+
+Custom names appear only in PlateTemps. In this separate H3C example, choose **Cool Plate** for **BIQU Plate** and **3D Effect Plate** for **3D Star Glare Plate**. Orange means the visibility change is still pending.
+
+| PlateTemps | Bambu Studio after applying |
+| --- | --- |
+| ![H3C plate aliases with original slot names in parentheses](docs/images/01-H3C-Custom-Plate-Names.png) | ![Bambu Studio H3C plate menu with original names](docs/images/02-H3C-Bambu-Studio.png) |
+
+Some Studio versions omit the 3D Effect Plate row from **Filament settings**. Check the sliced temperatures even when the row is hidden.
+
+![H3C PLA Basic filament settings with Cool Plate visible and no 3D Effect Plate row](docs/images/03-H3C-PLA-Basic.png)
+
+</details>
 
 ## Custom filaments
 
@@ -15,23 +66,9 @@ Select **Group by → Presets** and search **Custom** or a name such as **SUNLU 
 
 PlateTemps reads the active preset folder from BambuStudio.conf next to the system directory. It loads user JSON files in `user/<account>/filament` and its base subfolder. Unresolved presets, symlinks and unknown printers are skipped. For a missing 3D Effect Plate pair, enter both temperatures. An empty Bambu default means no bundled match. Changes are local and Studio sync can overwrite them. Use the pre-edit backup to recover custom values.
 
-## Install
-
-Download the ZIP ending in `-macOS.zip` from [GitHub Releases](https://github.com/halfdome/PlateTemps/releases). Extract it and open PlateTemps. The prebuilt preview is ad-hoc signed and has no Apple notarization. macOS may block downloaded builds. If you prefer, build from reviewed source using the instructions below.
+## Profile folders and plate status
 
 The left sidebar shows the Bambu Studio app version, the app path used for defaults and the active system profile directory. Click the app path to reveal Bambu Studio in Finder or the system path to open the profiles folder. Right-click either path to copy it. Click the info button beside Bambu Studio for installed and bundled catalog versions. Launch Bambu Studio at least once and complete printer setup. PlateTemps reads the local BBL system catalog. The catalog includes printers you may not own.
-
-## Getting started
-
-The welcome guide appears until you choose a printer. Open **Guide** from either tab for help with your current step. On first launch, a small arrow points to the printer list unless Reduce Motion is on. Use the **…** menu to back up, reload or choose a different profile folder.
-
-Both tabs share one draft. Leave Bambu Studio open while editing and reviewing. Only the final **Back up and apply** requires Studio to be closed.
-
-1. **Virtual plates** — Choose a printer, turn on a hidden plate and optionally enter a name and description. Click **Set temps →** immediately. To use an official plate, start in **Temperature settings**.
-2. **Temperature settings** — Check the printer and plate. Edit **Initial** for the first layer and **Other** for subsequent layers. Switch tabs and edit other plates for the same printer as needed. In preset details, choose **Keep edits** to return to the table.
-3. **Review changes…** — Open the review from either tab. Check the plate settings, temperatures, inherited edits and all affected printers. **Back to editing** returns to the draft. Quit Studio with **⌘Q**, check the confirmation box and click **Back up and apply** once. Wait for **Saved and verified** before reopening Studio.
-
-Each batch creates one recovery backup containing all changed printer and filament files. **Back up now** remains an optional snapshot of what is already on disk. It does not apply your draft.
 
 In the **Plate** menu and the **Visibility** column, ⚪ **Disabled** means the plate is hidden in Studio. 🟢 **Enabled** means it is visible. 🟠 **Pending** appears only when the switch differs from the saved state. Switching back clears Pending. Changing a name or description alone keeps the saved visibility and still appears in review. The hint below the menu explains whether applying will show or hide the plate. For multiple printers, 🔵 **Enabled on 1/3** means only one of the three selected printers has this plate enabled.
 
